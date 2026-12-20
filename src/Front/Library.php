@@ -98,7 +98,7 @@ class Library {
 	 * @return array<string, string>
 	 */
 	public static function labels(): array {
-		$labels = array(
+		$defaults = array(
 			'search'         => __( 'Search documents', 'performant-document-library' ),
 			'all_categories' => __( 'All categories', 'performant-document-library' ),
 			'all_types'      => __( 'All types', 'performant-document-library' ),
@@ -132,8 +132,9 @@ class Library {
 			'col_date'       => __( 'Date', 'performant-document-library' ),
 			'col_file'       => __( 'File', 'performant-document-library' ),
 		);
-		$labels = apply_filters( 'perfdocs_labels', $labels );
-		return array_map( 'strval', array_filter( (array) $labels, 'is_scalar' ) );
+		$filtered = apply_filters( 'perfdocs_labels', $defaults );
+		// A filter that removes a key gets the default text, not an undefined-index notice.
+		return array_map( 'strval', array_merge( $defaults, array_filter( (array) $filtered, 'is_scalar' ) ) );
 	}
 
 	/**
@@ -169,7 +170,7 @@ class Library {
 	 */
 	private static function inner( array $settings, array $request, array $result, array $labels ): string {
 		if ( ! $result['rows'] ) {
-			return '<p>' . esc_html( $labels['no_match'] ) . ' <a href="' . esc_url( self::base_url() ) . '">' . esc_html( $labels['clear'] ) . '</a></p>';
+			return '<p>' . esc_html( $labels['no_match'] ) . ' <a href="' . esc_url( self::base_url( true ) ) . '">' . esc_html( $labels['clear'] ) . '</a></p>';
 		}
 		$per   = (int) $settings['per_page'];
 		$first = ( $result['page'] - 1 ) * $per + 1;
