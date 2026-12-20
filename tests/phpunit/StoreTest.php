@@ -126,4 +126,14 @@ class StoreTest extends WP_UnitTestCase {
 		$this->assertTrue( Store::delete( $probe ) );
 		$this->assertFileDoesNotExist( Store::dir() . '/' . $probe );
 	}
+
+	public function test_write_probe_writes_a_random_named_file_with_a_token() {
+		$probe = Store::write_probe();
+		$this->assertIsArray( $probe );
+		$this->assertMatchesRegularExpression( '/^probe-[0-9a-f]{32}\.txt$/', $probe['name'] );
+		$this->assertMatchesRegularExpression( '/^[0-9a-f]{32}$/', $probe['token'] );
+		$this->assertSame( $probe['token'], file_get_contents( Store::dir() . '/' . $probe['name'] ) );
+		$this->assertTrue( Store::delete( $probe['name'] ) );
+		$this->assertFileDoesNotExist( Store::dir() . '/' . $probe['name'] );
+	}
 }

@@ -42,6 +42,7 @@ Every document, version and file, its categories and document types, and its set
 * New: the foot of Media → Document Library has "Keep documents and files when the plugin is deleted" (off): when it is off, deleting the plugin deletes every document and uploaded file.
 * New: Add several at once, on Media → Document Library: choose many files and get one document per file, in the categories, types and access you pick, as drafts or published.
 * New: deleting the plugin deletes the library on each site (documents, versions, files and the whole documents folder, categories, document types, settings and the scheduled job), unless that site keeps its data; if the setting can't be read, nothing is deleted.
+* New: Folder protection on Media → Document Library: "Check now" tests, once and from the site to itself, whether the web server would hand over a file of the documents folder, and shows the rule to add when it would.
 * Fix: a backslash in a document's description is kept as typed (it was lost on save).
 * Fix: the library's Clear link keeps the page's own address (on plain permalinks it went to the front page), and removing a label with the `perfdocs_labels` filter no longer causes a PHP notice.
 * Fix: a crafted upload form whose fields are arrays is refused as "didn't finish", without a PHP warning.
