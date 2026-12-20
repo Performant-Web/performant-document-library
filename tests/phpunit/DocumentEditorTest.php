@@ -1,0 +1,366 @@
+<?php
+/**
+ * Covers the edit screen's save, publishing rules and version actions (SPEC F1).
+ *
+ * @package Performant\DocumentLibrary
+ */
+
+namespace Performant\DocumentLibrary\Tests;
+
+// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.Security, WordPress.DB -- the tests drive $_POST and real files on purpose.
+
+use Performant\DocumentLibrary\Admin\DocumentEditor;
+use Performant\DocumentLibrary\Admin\EditorBoxes;
+use Performant\DocumentLibrary\Core\Events;
+use Performant\DocumentLibrary\Documents;
+use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\Status;
+use Performant\DocumentLibrary\Store;
+use Performant\DocumentLibrary\Upload;
+use Performant\DocumentLibrary\Versions;
+use WP_UnitTestCase;
+
+/**
+ * Each case drives wp_insert_post() with $_POST and $_FILES set.
+ */
+class DocumentEditorTest extends WP_UnitTestCase {
+
+	/**
+	 * Temp files made by a test.
+	 *
+	 * @var string[]
+	 */
+	private array $temp = array();
+
+	/**
+	 * The editor under test.
+	 *
+	 * @var DocumentEditor
+	 */
+	private $editor;
+
+	public function set_up() {
+		parent::set_up();
+		$GLOBALS['wpdb']->suppress_errors( true );
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$this->reset();
+		Versions::create_table();
+		Events::clear();
+		update_option( Status::OPTION, array() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->editor = new class() extends DocumentEditor {
+			/**
+			 * Copy instead of requiring a real HTTP upload.
+			 */
+			protected function upload_mode(): array {
+				return array( false, 'copy' );
+			}
+		};
+		$this->editor->register();
+		$_POST  = array();
+		$_FILES = array();
+	}
+
+	public function tear_down() {
+		$_POST  = array();
+		$_FILES = array();
+		remove_all_filters( 'query' );
+		remove_filter( 'wp_insert_post_data', array( $this->editor, 'filter_data' ), 10 );
+		remove_action( 'save_post_' . DocumentType::POST_TYPE, array( $this->editor, 'save_meta' ) );
+		$this->reset();
+		foreach ( $this->temp as $path ) {
+			@unlink( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		}
+		parent::tear_down();
+	}
+
+	private function reset() {
+		$GLOBALS['wpdb']->query( 'DROP TABLE IF EXISTS ' . Versions::table() );
+		foreach ( (array) glob( Store::dir() . '/*.bin' ) as $f ) {
+			unlink( $f );
+		}
+	}
+
+	private function doc( string $status = 'draft', string $title = 'A document' ): int {
+		return self::factory()->post->create(
+			array(
+				'post_type'   => DocumentType::POST_TYPE,
+				'post_status' => $status,
+				'post_title'  => $title,
+			)
+		);
+	}
+
+	/**
+	 * Put a file in $_FILES as the browser would.
+	 *
+	 * @param string $name  File name.
+	 * @param string $extra Bytes to add after the fixture.
+	 * @param string $body  Whole content instead, when given.
+	 */
+	private function choose( string $name, string $extra = '', string $body = '' ): void {
+		$dir = trailingslashit( sys_get_temp_dir() ) . 'perfdocs-' . wp_generate_password( 8, false );
+		mkdir( $dir );
+		$path = $dir . '/' . $name;
+		file_put_contents( $path, '' === $body ? file_get_contents( __DIR__ . '/fixtures/AB-1234-datasheet.pdf' ) . $extra : $body );
+		$this->temp[] = $path;
+		$_FILES       = array(
+			'perfdocs_file' => array(
+				'name'     => $name,
+				'tmp_name' => $path,
+				'error'    => UPLOAD_ERR_OK,
+				'size'     => filesize( $path ),
+				'type'     => '',
+			),
+		);
+	}
+
+	private function with_nonce( int $id ): void {
+		$_POST['perfdocs_editor_nonce'] = wp_create_nonce( 'perfdocs_editor_' . $id );
+	}
+
+	private function save( int $id, array $args = array() ): void {
+		wp_update_post( array( 'ID' => $id ) + $args );
+	}
+
+	private function messages( string $where = 'editor' ): array {
+		return array_column( DocumentEditor::take_notices( $where ), 'text' );
+	}
+
+	public function test_publish_with_a_file_stays_published() {
+		$id = $this->doc();
+		$this->with_nonce( $id );
+		$_POST['perfdocs_label'] = 'Rev A';
+		$this->choose( 'AB-1234-datasheet.pdf' );
+		$this->save( $id, array( 'post_status' => 'publish' ) );
+		$this->assertSame( 'publish', get_post( $id )->post_status );
+		$current = (array) Versions::current( $id );
+		$this->assertSame( 1, (int) $current['number'] );
+		$this->assertSame( 'AB-1234-datasheet.pdf Rev A', get_post( $id )->post_excerpt );
+		$this->assertSame( array( 'Version 1 added.' ), $this->messages() );
+	}
+
+	public function test_publish_without_a_file_is_a_draft() {
+		$id = $this->doc();
+		$this->with_nonce( $id );
+		$this->save( $id, array( 'post_status' => 'publish' ) );
+		$this->assertSame( 'draft', get_post( $id )->post_status );
+		$this->assertSame( array( 'Add a file before publishing.' ), $this->messages() );
+	}
+
+	public function test_publish_without_a_title_is_a_draft() {
+		$id = $this->doc( 'draft', 'x' );
+		$this->with_nonce( $id );
+		$this->choose( 'AB-1234-datasheet.pdf' );
+		$this->save(
+			$id,
+			array(
+				'post_status'  => 'publish',
+				'post_title'   => '',
+				'post_content' => 'text',
+			)
+		);
+		$this->assertSame( 'draft', get_post( $id )->post_status );
+		$this->assertContains( 'Enter a title.', $this->messages() );
+	}
+
+	public function test_refused_file_then_publishing_rule_in_order() {
+		$id = $this->doc();
+		$this->with_nonce( $id );
+		$this->choose( 'page.php', '', '<?php echo 1;' );
+		$this->save( $id, array( 'post_status' => 'publish' ) );
+		$this->assertSame( 'draft', get_post( $id )->post_status );
+		$this->assertSame( array( "This file type isn't allowed: .php", 'Add a file before publishing.' ), $this->messages() );
+		$this->assertCount( 0, (array) Versions::for_document( $id ) );
+	}
+
+	public function test_password_and_private_are_not_kept() {
+		$id = $this->doc();
+		$this->with_nonce( $id );
+		$this->choose( 'AB-1234-datasheet.pdf' );
+		$this->save( $id, array( 'post_status' => 'publish' ) );
+		$this->messages();
+		$_FILES = array();
+		$this->save(
+			$id,
+			array(
+				'post_status'   => 'publish',
+				'post_password' => 'secret',
+			)
+		);
+		$this->assertSame( '', get_post( $id )->post_password );
+		$this->assertSame( 'publish', get_post( $id )->post_status );
+		$this->assertSame( array( "Use 'Who can download' to limit a document." ), $this->messages() );
+		$this->save( $id, array( 'post_status' => 'private' ) );
+		$this->assertSame( 'draft', get_post( $id )->post_status );
+		$this->assertSame( array( "Use 'Who can download' to limit a document." ), $this->messages() );
+	}
+
+	public function test_a_save_without_our_nonce_queues_for_the_list() {
+		$id = $this->doc();
+		$this->save( $id, array( 'post_status' => 'publish' ) );
+		$this->assertSame( 'draft', get_post( $id )->post_status );
+		$this->assertSame( array(), $this->messages( 'editor' ) );
+		$this->assertSame( array( 'Add a file before publishing.' ), $this->messages( 'list' ) );
+		$this->assertSame( array(), $this->messages( 'list' ) );
+	}
+
+	public function test_notices_are_read_once() {
+		$this->editor->queue(
+			array(
+				array(
+					'type' => 'error',
+					'text' => 'One',
+				),
+			),
+			'editor'
+		);
+		$this->assertSame( array( 'One' ), $this->messages() );
+		$this->assertFalse( get_transient( 'perfdocs_notice_' . get_current_user_id() ) );
+	}
+
+	public function test_saving_access_and_current_fields() {
+		$id = $this->doc();
+		$this->with_nonce( $id );
+		$this->choose( 'AB-1234-datasheet.pdf' );
+		$this->save( $id );
+		$_FILES = array();
+		$cur    = (array) Versions::current( $id );
+		$_POST += array(
+			'perfdocs_access'        => 'members',
+			'perfdocs_current_id'    => (string) $cur['id'],
+			'perfdocs_current_label' => 'Rev Z',
+			'perfdocs_current_date'  => '2026-01-02',
+			'perfdocs_current_note'  => 'n',
+		);
+		$this->save( $id );
+		$this->assertSame( 'members', DocumentType::access( $id ) );
+		$this->assertSame( 'Rev Z', ( (array) Versions::current( $id ) )['label'] );
+		$this->assertSame( 'AB-1234-datasheet.pdf Rev Z', get_post( $id )->post_excerpt );
+	}
+
+	public function test_a_new_version_costs_few_queries() {
+		$id = $this->doc();
+		$this->with_nonce( $id );
+		$this->choose( 'AB-1234-datasheet.pdf' );
+		$this->save( $id );
+		$this->choose( 'AB-1234-datasheet-c.pdf', ' c' );
+		$seen = array();
+		add_filter(
+			'query',
+			static function ( $sql ) use ( &$seen ) {
+				if ( false !== strpos( $sql, Versions::table() ) || preg_match( '/^UPDATE `\w+` SET `post_excerpt` =/', $sql ) ) {
+					$seen[] = $sql;
+				}
+				return $sql;
+			}
+		);
+		$this->save( $id, array( 'post_status' => 'publish' ) );
+		$this->assertLessThanOrEqual( 8, count( $seen ), implode( "\n", $seen ) );
+		$this->assertCount( 2, (array) Versions::for_document( $id ) );
+	}
+
+	private function action_with( int $doc, int $version, bool $nonce = true, bool $confirm = false ): void {
+		$_POST = array(
+			'document' => (string) $doc,
+			'version'  => (string) $version,
+		);
+		if ( $nonce ) {
+			$_POST['_wpnonce'] = wp_create_nonce( 'perfdocs_version_' . $version );
+		}
+		if ( $confirm ) {
+			$_POST['confirm'] = '1';
+		}
+	}
+
+	private function two_versions(): array {
+		$id = $this->doc();
+		$this->with_nonce( $id );
+		$this->choose( 'AB-1234-datasheet.pdf' );
+		$this->save( $id );
+		$this->choose( 'AB-1234-datasheet-c.pdf', ' c' );
+		$this->save( $id );
+		$_FILES = array();
+		$_POST  = array();
+		$this->messages();
+		$rows = array_reverse( (array) Versions::for_document( $id ) );
+		return array( $id, (int) $rows[0]->id, (int) $rows[1]->id );
+	}
+
+	private function die_403(): void {
+		add_filter(
+			'wp_die_handler',
+			static fn() => static function ( $message, $title, $args ) {
+				throw new \RuntimeException( 'died ' . ( $args['response'] ?? 0 ) . ': ' . $message );
+			}
+		);
+	}
+
+	public function test_actions_refuse_without_rights_or_nonce() {
+		list( $id, $v1 ) = $this->two_versions();
+		$this->die_403();
+		$subscriber = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		foreach ( array( 'make_current', 'remove_version' ) as $kind ) {
+			foreach ( array( 'admin_no_nonce', 'subscriber', 'logged_out' ) as $who ) {
+				wp_set_current_user( 'subscriber' === $who ? $subscriber : ( 'logged_out' === $who ? 0 : get_current_user_id() ) );
+				$this->action_with( $id, $v1, 'admin_no_nonce' !== $who, true );
+				if ( 'admin_no_nonce' !== $who ) {
+					// A nonce made for another user can't be valid for this one.
+					$_POST['_wpnonce'] = 'bad';
+				}
+				try {
+					$this->editor->run_action( $kind );
+					$this->fail( 'not refused' );
+				} catch ( \RuntimeException $e ) {
+					$this->assertStringContainsString( 'died 403: You are not allowed to do this.', $e->getMessage() );
+				}
+			}
+		}
+		$this->assertSame( 'superseded', ( (array) Versions::get( $v1 ) )['state'] );
+	}
+
+	public function test_remove_needs_confirmation_then_removes() {
+		list( $id, $v1 ) = $this->two_versions();
+		$this->action_with( $id, $v1 );
+		$url = $this->editor->run_action( 'remove_version' );
+		$this->assertStringContainsString( 'perfdocs_confirm=' . $v1, $url );
+		$this->assertSame( 'superseded', ( (array) Versions::get( $v1 ) )['state'] );
+		$this->action_with( $id, $v1, true, true );
+		$this->editor->run_action( 'remove_version' );
+		$this->assertSame( 'removed', ( (array) Versions::get( $v1 ) )['state'] );
+		$this->assertSame( array( 'The file of version 1 was removed.' ), $this->messages() );
+	}
+
+	public function test_make_current_and_crafted_remove_of_current() {
+		list( $id, $v1, $v2 ) = $this->two_versions();
+		$this->action_with( $id, $v2, true, true );
+		$this->editor->run_action( 'remove_version' );
+		$this->assertSame( array( "This version can't be changed." ), $this->messages() );
+		$this->assertSame( 'current', ( (array) Versions::get( $v2 ) )['state'] );
+		$this->action_with( $id, $v1 );
+		$this->editor->run_action( 'make_current' );
+		$this->assertSame( 'current', ( (array) Versions::get( $v1 ) )['state'] );
+		$this->assertSame( array( 'Version 1 is now current.' ), $this->messages() );
+	}
+
+	public function test_missing_file_is_marked_then_cleared() {
+		list( $id, $v1 ) = $this->two_versions();
+
+		$path = (string) Store::path( (string) ( (array) Versions::get( $v1 ) )['stored_name'] );
+		$kept = file_get_contents( $path );
+		unlink( $path );
+		$post = get_post( $id );
+		ob_start();
+		EditorBoxes::versions_box( $post );
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( 'File missing', $html );
+		$this->assertContains( $v1, Status::missing() );
+		file_put_contents( $path, $kept );
+		ob_start();
+		EditorBoxes::versions_box( $post );
+		$html = (string) ob_get_clean();
+		$this->assertStringNotContainsString( 'File missing', $html );
+		$this->assertNotContains( $v1, Status::missing() );
+	}
+}
