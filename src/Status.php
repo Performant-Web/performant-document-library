@@ -92,7 +92,7 @@ class Status {
 	/**
 	 * The header's first matching line.
 	 *
-	 * @return array{colour: string, text: string}
+	 * @return array{colour: string, text: string, links?: array<int, array{title: string, url: string}>}
 	 */
 	public static function header(): array {
 		$error = (string) self::state()['table_error'];
@@ -103,13 +103,93 @@ class Status {
 		if ( ! Store::ensure() ) {
 			return self::line( 'red', __( "The documents folder can't be written. Ask your host to make the uploads folder writable.", 'performant-document-library' ) );
 		}
-		// The three amber lines (milestone 3) go here.
+		$amber = self::amber();
+		if ( null !== $amber ) {
+			return $amber;
+		}
 		$counts = (array) wp_count_posts( DocumentType::POST_TYPE );
 		unset( $counts['trash'], $counts['auto-draft'] );
 		if ( array_sum( array_map( 'intval', $counts ) ) > 0 ) {
 			return self::line( 'green', self::green_text( (int) ( $counts['publish'] ?? 0 ) ) );
 		}
 		return self::line( 'grey', __( 'No documents yet. Add one, or add several files at once.', 'performant-document-library' ) );
+	}
+
+	/**
+	 * The first amber line that applies: clean-up held, files missing, document cap.
+	 *
+	 * @return array{colour: string, text: string, links?: array<int, array{title: string, url: string}>}|null
+	 */
+	private static function amber(): ?array {
+		$held = self::held_text();
+		if ( null !== $held ) {
+			return self::line( 'amber', $held );
+		}
+		$missing = self::missing();
+		if ( $missing ) {
+			$count = count( $missing );
+			/* translators: %s: number of files, or "50 or more". */
+			$text = sprintf( _n( "%s file is missing from the documents folder. Open each document, upload the file again as a new version, then remove the version marked 'File missing'.", "%s files are missing from the documents folder. Open each document, upload the file again as a new version, then remove the version marked 'File missing'.", $count, 'performant-document-library' ), self::missing_count_label() );
+			return self::line( 'amber', $text, self::missing_links( array_slice( $missing, 0, 10 ) ) );
+		}
+		if ( DocumentType::at_cap() ) {
+			$max = DocumentType::max_documents();
+			/* translators: %s: the document limit. */
+			$text = sprintf( _n( '%s document is the limit.', '%s documents is the limit.', $max, 'performant-document-library' ), number_format_i18n( $max ) );
+			return self::line( 'amber', $text . ' ' . __( 'Trashed documents count until the trash is emptied.', 'performant-document-library' ) . ' ' . __( 'A developer can raise it with the `perfdocs_max_documents` filter.', 'performant-document-library' ) );
+		}
+		return null;
+	}
+
+	/**
+	 * The clean-up-held line, or null when it was not held. A damaged value reads as the general read failure.
+	 */
+	private static function held_text(): ?string {
+		$held = self::state()['cleanup_held'] ?? null;
+		if ( ! is_array( $held ) || ! $held ) {
+			return null;
+		}
+		$reasons = array(
+			'table_missing'   => __( "the plugin's table is missing", 'performant-document-library' ),
+			'read_failed'     => __( "the plugin's table could not be read", 'performant-document-library' ),
+			'table_untrusted' => __( "the plugin's table has no current version for a document that had one", 'performant-document-library' ),
+		);
+		$reason  = (string) ( $held['reason'] ?? '' );
+		$reason  = $reasons[ $reason ] ?? $reasons['read_failed'];
+		$time    = isset( $held['time'] ) && is_numeric( $held['time'] ) ? (int) $held['time'] : time();
+		/* translators: 1: date, 2: the reason. */
+		return sprintf( __( "The daily clean-up deleted nothing on %1\$s: %2\$s. No file will be deleted until the table can be read and matches the documents again. Restore the plugin's table from a backup, or ask your host.", 'performant-document-library' ), wp_date( get_option( 'date_format' ), $time ), $reason );
+	}
+
+	/**
+	 * One link per document for the first missing versions; none when the table can't be read.
+	 *
+	 * @param int[] $version_ids Version IDs.
+	 * @return array<int, array{title: string, url: string}>
+	 */
+	private static function missing_links( array $version_ids ): array {
+		$map = Versions::documents_for( $version_ids );
+		if ( is_wp_error( $map ) ) {
+			return array();
+		}
+		$doc_ids = array();
+		foreach ( $version_ids as $id ) {
+			if ( isset( $map[ $id ] ) ) {
+				$doc_ids[ $map[ $id ] ] = $map[ $id ];
+			}
+		}
+		_prime_post_caches( array_values( $doc_ids ), false, false );
+		$links = array();
+		foreach ( $doc_ids as $doc_id ) {
+			$url = get_edit_post_link( $doc_id, 'raw' );
+			if ( $url ) {
+				$links[] = array(
+					'title' => get_the_title( $doc_id ),
+					'url'   => $url,
+				);
+			}
+		}
+		return $links;
 	}
 
 	/**
@@ -131,15 +211,20 @@ class Status {
 	/**
 	 * One header line.
 	 *
-	 * @param string $colour red, green or grey.
-	 * @param string $text   The text.
-	 * @return array{colour: string, text: string}
+	 * @param string                                        $colour red, amber, green or grey.
+	 * @param string                                        $text   The text.
+	 * @param array<int, array{title: string, url: string}> $links  Links printed after the text.
+	 * @return array{colour: string, text: string, links?: array<int, array{title: string, url: string}>}
 	 */
-	private static function line( string $colour, string $text ): array {
-		return array(
+	private static function line( string $colour, string $text, array $links = array() ): array {
+		$line = array(
 			'colour' => $colour,
 			'text'   => $text,
 		);
+		if ( $links ) {
+			$line['links'] = $links;
+		}
+		return $line;
 	}
 
 	/**
@@ -149,14 +234,20 @@ class Status {
 		$header  = self::header();
 		$classes = array(
 			'red'   => 'notice-error',
+			'amber' => 'notice-warning',
 			'green' => 'notice-success',
 			'grey'  => 'notice-info',
 		);
+		$links   = array();
+		foreach ( $header['links'] ?? array() as $link ) {
+			$links[] = '<a href="' . esc_url( $link['url'] ) . '">' . esc_html( $link['title'] ) . '</a>';
+		}
 		printf(
-			'<div class="notice %1$s inline perfdocs-status perfdocs-status-%2$s"><p>%3$s</p></div>',
+			'<div class="notice %1$s inline perfdocs-status perfdocs-status-%2$s"><p>%3$s</p>%4$s</div>',
 			esc_attr( $classes[ $header['colour'] ] ?? 'notice-info' ),
 			esc_attr( $header['colour'] ),
-			esc_html( $header['text'] )
+			esc_html( $header['text'] ),
+			$links ? '<p>' . implode( ', ', $links ) . '</p>' : '' // phpcs:ignore WordPress.Security.EscapeOutput -- each link is escaped above.
 		);
 	}
 }
