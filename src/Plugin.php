@@ -37,6 +37,7 @@ final class Plugin {
 		if ( is_admin() ) {
 			Admin\Screen::init();
 			( new Admin\DocumentEditor() )->register();
+			( new Admin\BulkAdd() )->register();
 		}
 
 		/**
