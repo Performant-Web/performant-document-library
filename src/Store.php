@@ -80,6 +80,28 @@ class Store {
 	}
 
 	/**
+	 * Write the folder check's probe file: a random name and a second random token inside.
+	 * Returns false when it can't be written. The caller deletes it in the same request.
+	 *
+	 * @return array{name: string, token: string}|false
+	 */
+	public static function write_probe() {
+		if ( ! self::ensure() ) {
+			return false;
+		}
+		$name  = 'probe-' . bin2hex( random_bytes( 16 ) ) . '.txt';
+		$token = bin2hex( random_bytes( 16 ) );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents, WordPress.PHP.NoSilencedErrors.Discouraged -- a failure is reported by the return value.
+		if ( false === @file_put_contents( self::dir() . '/' . $name, $token ) ) {
+			return false;
+		}
+		return array(
+			'name'  => $name,
+			'token' => $token,
+		);
+	}
+
+	/**
 	 * Whether a name is one we could have stored.
 	 *
 	 * @param string $name A stored name.

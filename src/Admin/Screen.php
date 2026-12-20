@@ -9,6 +9,7 @@ namespace Performant\DocumentLibrary\Admin;
 
 use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Lifecycle;
+use Performant\DocumentLibrary\ProtectionCheck;
 use Performant\DocumentLibrary\Status;
 use Performant\DocumentLibrary\Versions;
 
@@ -19,11 +20,15 @@ class Screen {
 
 	const SLUG = 'performant-document-library';
 
+	const CHECK_ACTION = 'perfdocs_check_protection';
+
 	/**
 	 * Add the submenu.
 	 */
 	public static function init(): void {
 		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
+		add_action( 'admin_post_' . self::CHECK_ACTION, array( self::class, 'handle_check' ) );
+		add_action( 'admin_post_nopriv_' . self::CHECK_ACTION, array( self::class, 'refuse' ) );
 	}
 
 	/**
@@ -61,10 +66,77 @@ class Screen {
 		Status::render_header();
 		self::render_notices();
 		self::render_documents();
+		self::render_protection();
 		echo '<h2>' . esc_html__( 'Add several at once', 'performant-document-library' ) . '</h2>';
 		BulkAdd::render_form();
 		self::render_most_downloaded();
 		echo '</div>';
+	}
+
+	/**
+	 * The 403 for a request that isn't allowed.
+	 */
+	public static function refuse(): void {
+		wp_die( esc_html__( 'You are not allowed to do this.', 'performant-document-library' ), '', 403 );
+	}
+
+	/**
+	 * "Check now": run the folder check, queue its result, go back to our screen.
+	 */
+	public static function handle_check(): void {
+		$nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
+		if ( ! current_user_can( DocumentType::capability() ) || '' === $nonce || false === wp_verify_nonce( $nonce, self::CHECK_ACTION ) ) {
+			self::refuse();
+		}
+		$result = ProtectionCheck::run();
+		$notice = array();
+		if ( 'unwritable' === $result['state'] ) {
+			$notice[] = array(
+				'type'  => 'error',
+				'text'  => __( "The documents folder can't be written. Ask your host to make the uploads folder writable.", 'performant-document-library' ),
+				'where' => 'screen',
+			);
+		} elseif ( 'unknown' === $result['state'] ) {
+			$notice[] = array(
+				'type'  => 'error',
+				'text'  => $result['error'],
+				'where' => 'protection',
+			);
+		}
+		( new DocumentEditor() )->queue( $notice, 'screen' );
+		wp_safe_redirect( admin_url( 'upload.php?page=' . self::SLUG ), 303 );
+		exit;
+	}
+
+	/**
+	 * The Folder protection section: the stored state's line and the "Check now" form.
+	 */
+	private static function render_protection(): void {
+		$state = Status::state();
+		/* translators: %s: the date and time of the last check. */
+		$when = $state['protection_checked'] ? sprintf( __( 'Checked %s.', 'performant-document-library' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $state['protection_checked'] ) ) : '';
+		echo '<h2>' . esc_html__( 'Folder protection', 'performant-document-library' ) . '</h2><div class="perfdocs-protection" data-state="' . esc_attr( (string) $state['protection'] ) . '">';
+		switch ( $state['protection'] ) {
+			case 'blocked':
+				echo '<p>' . esc_html( __( 'Your web server refuses direct requests to the documents folder.', 'performant-document-library' ) . ' ' . $when ) . '</p>';
+				break;
+			case 'open':
+				echo '<p>' . esc_html__( "Your web server would hand over a file from the documents folder to someone who knew its exact address. Those addresses are random, 32 characters long and never shown, so documents can still only be reached through their links. To close this as well, add this rule to your server's configuration:", 'performant-document-library' ) . '</p>';
+				echo '<pre>' . esc_html( ProtectionCheck::rule() ) . '</pre><p>' . esc_html( $when ) . '</p>';
+				break;
+			case 'unknown':
+				$errors = DocumentEditor::take_notices( 'protection' );
+				$error  = $errors ? (string) $errors[0]['text'] : '';
+				/* translators: %s: the transport error's code and message. */
+				$line = '' !== $error ? sprintf( __( 'The check could not reach this site from itself: %s. Try again, or ask your host.', 'performant-document-library' ), $error ) : __( 'The check could not reach this site from itself. Try again, or ask your host.', 'performant-document-library' );
+				echo '<p>' . esc_html( $line ) . '</p>';
+				break;
+			default:
+				echo '<p>' . esc_html__( 'Not checked yet.', 'performant-document-library' ) . '</p>';
+		}
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="' . esc_attr( self::CHECK_ACTION ) . '">';
+		wp_nonce_field( self::CHECK_ACTION );
+		echo '<button type="submit" class="button">' . esc_html__( 'Check now', 'performant-document-library' ) . '</button></form></div>';
 	}
 
 	/**
