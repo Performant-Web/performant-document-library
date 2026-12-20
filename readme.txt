@@ -20,3 +20,5 @@ Performant Document Library is in development and not yet released.
 * New: Media → Document Library screen with a status header.
 * New: the stable link: `?perfdocs_doc=<id>` serves a document's current version safely, counts downloads (not managers, bots or HEAD requests) and keeps earlier versions private.
 * New: the document edit screen: add a file and versions, make a version current, remove a superseded file.
+* Fix: a backslash in a document's description is kept as typed (it was lost on save).
+* Fix: a crafted upload form whose fields are arrays is refused as "didn't finish", without a PHP warning.

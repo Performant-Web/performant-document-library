@@ -66,13 +66,16 @@ class Upload {
 	 * @return array<string,mixed>|WP_Error
 	 */
 	public static function check_uploaded( array $file, bool $is_upload_check = true ) {
+		if ( self::has_array_field( $file ) ) {
+			return self::incomplete();
+		}
 		$error = (int) ( $file['error'] ?? UPLOAD_ERR_NO_FILE );
 		if ( UPLOAD_ERR_INI_SIZE === $error || UPLOAD_ERR_FORM_SIZE === $error ) {
 			return self::too_large();
 		}
 		$path = (string) ( $file['tmp_name'] ?? '' );
 		if ( UPLOAD_ERR_OK !== $error || '' === $path || ( $is_upload_check && ! is_uploaded_file( $path ) ) || ! is_file( $path ) ) {
-			return new WP_Error( 'upload_incomplete', __( "The upload didn't finish. Try again.", 'performant-document-library' ) );
+			return self::incomplete();
 		}
 		$size = filesize( $path );
 		if ( false !== $size && $size > wp_max_upload_size() ) {
@@ -155,6 +158,27 @@ class Upload {
 			'size'      => (int) $size,
 			'sha256'    => (string) hash_file( 'sha256', $path ),
 		);
+	}
+
+	/**
+	 * A crafted $_FILES entry whose fields are arrays: checked before any cast, which would misread them.
+	 *
+	 * @param array<string,mixed> $file One $_FILES entry.
+	 */
+	private static function has_array_field( array $file ): bool {
+		foreach ( array( 'error', 'tmp_name', 'name' ) as $key ) {
+			if ( isset( $file[ $key ] ) && ! is_scalar( $file[ $key ] ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The one error for an upload that didn't arrive whole.
+	 */
+	private static function incomplete(): WP_Error {
+		return new WP_Error( 'upload_incomplete', __( "The upload didn't finish. Try again.", 'performant-document-library' ) );
 	}
 
 	/**

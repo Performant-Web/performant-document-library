@@ -344,6 +344,30 @@ class DocumentEditorTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'Version 1 is now current.' ), $this->messages() );
 	}
 
+	public function test_description_keeps_its_backslashes() {
+		$id   = $this->doc();
+		$text = 'Path C:\\docs\\a "quoted" it\'s';
+		// WordPress hands the editor slashed $_POST, as the browser's text is slashed on the way in.
+		$_POST = wp_slash( array( 'perfdocs_description' => $text ) );
+		$this->with_nonce( $id );
+		$this->save( $id );
+		$this->assertSame( $text, get_post( $id )->post_content );
+	}
+
+	public function test_nopriv_actions_are_refused_through_their_hooks() {
+		$this->die_403();
+		wp_set_current_user( 0 );
+		foreach ( array( 'make_current', 'remove_version' ) as $name ) {
+			$this->assertNotFalse( has_action( 'admin_post_nopriv_perfdocs_' . $name, array( $this->editor, 'refuse' ) ) );
+			try {
+				do_action( 'admin_post_nopriv_perfdocs_' . $name ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- the name is ours, built from the prefix.
+				$this->fail( 'not refused' );
+			} catch ( \RuntimeException $e ) {
+				$this->assertStringContainsString( 'died 403: You are not allowed to do this.', $e->getMessage() );
+			}
+		}
+	}
+
 	public function test_missing_file_is_marked_then_cleared() {
 		list( $id, $v1 ) = $this->two_versions();
 
