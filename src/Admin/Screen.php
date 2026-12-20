@@ -59,9 +59,21 @@ class Screen {
 		self::prepare();
 		echo '<div class="wrap"><h1>' . esc_html__( 'Document Library', 'performant-document-library' ) . '</h1>';
 		Status::render_header();
+		self::render_notices();
 		self::render_documents();
+		echo '<h2>' . esc_html__( 'Add several at once', 'performant-document-library' ) . '</h2>';
+		BulkAdd::render_form();
 		self::render_most_downloaded();
 		echo '</div>';
+	}
+
+	/**
+	 * The result of "Add several at once", shown once.
+	 */
+	private static function render_notices(): void {
+		foreach ( DocumentEditor::take_notices( 'screen' ) as $message ) {
+			printf( '<div class="notice notice-%1$s" data-perfdocs-notice><p>%2$s</p></div>', esc_attr( 'success' === $message['type'] ? 'success' : 'error' ), esc_html( $message['text'] ) );
+		}
 	}
 
 	/**

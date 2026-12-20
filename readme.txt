@@ -31,6 +31,7 @@ If you deactivate the plugin, the block prints nothing, a shortcode prints its o
 * New: the status header warns about a held clean-up, missing files and the document limit; the screen shows document counts and the ten most downloaded documents.
 * New: the stable link: `?perfdocs_doc=<id>` serves a document's current version safely, counts downloads (not managers, bots or HEAD requests) and keeps earlier versions private.
 * New: the document edit screen: add a file and versions, make a version current, remove a superseded file.
+* New: Add several at once, on Media → Document Library: choose many files and get one document per file, in the categories, types and access you pick, as drafts or published.
 * Fix: a backslash in a document's description is kept as typed (it was lost on save).
 * Fix: the library's Clear link keeps the page's own address (on plain permalinks it went to the front page), and removing a label with the `perfdocs_labels` filter no longer causes a PHP notice.
 * Fix: a crafted upload form whose fields are arrays is refused as "didn't finish", without a PHP warning.
