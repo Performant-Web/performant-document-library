@@ -364,6 +364,31 @@ class Versions {
 	}
 
 	/**
+	 * The downloads of each document, removed versions included, in one query.
+	 *
+	 * @param int[] $doc_ids Document IDs.
+	 * @return array<int,int>|WP_Error Totals keyed by document ID; 0 for a document with no row.
+	 */
+	public static function totals_for( array $doc_ids ) {
+		global $wpdb;
+		$doc_ids = array_values( array_unique( array_map( 'absint', $doc_ids ) ) );
+		if ( ! $doc_ids ) {
+			return array();
+		}
+		$table = self::table();
+		$in    = implode( ',', array_fill( 0, count( $doc_ids ), '%d' ) );
+		$rows  = self::rows( $wpdb->prepare( "SELECT doc_id, COALESCE(SUM(downloads),0) AS total FROM {$table} WHERE doc_id IN ({$in}) GROUP BY doc_id", $doc_ids ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders
+		if ( is_wp_error( $rows ) ) {
+			return $rows;
+		}
+		$totals = array_fill_keys( $doc_ids, 0 );
+		foreach ( $rows as $row ) {
+			$totals[ (int) ( (array) $row )['doc_id'] ] = (int) ( (array) $row )['total'];
+		}
+		return $totals;
+	}
+
+	/**
 	 * Every download on the site.
 	 *
 	 * @return int|WP_Error

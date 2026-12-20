@@ -387,4 +387,111 @@ class DocumentEditorTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'File missing', $html );
 		$this->assertNotContains( $v1, Status::missing() );
 	}
+
+	private function cells( int $id ): array {
+		$out = array();
+		foreach ( array( 'perfdocs_access', 'perfdocs_version', 'perfdocs_file', 'perfdocs_downloads' ) as $column ) {
+			ob_start();
+			$this->editor->list_cell( $column, $id );
+			$out[ $column ] = wp_strip_all_tags( str_replace( '<br>', ' | ', (string) ob_get_clean() ) );
+		}
+		return $out;
+	}
+
+	public function test_list_columns_are_in_order() {
+		$base = array(
+			'cb'                         => '',
+			'title'                      => 'Title',
+			'taxonomy-perfdocs_category' => 'Categories',
+			'taxonomy-perfdocs_type'     => 'Types',
+			'date'                       => 'Date',
+		);
+		$this->assertSame(
+			array( 'cb', 'title', 'taxonomy-perfdocs_category', 'taxonomy-perfdocs_type', 'perfdocs_access', 'perfdocs_version', 'perfdocs_file', 'perfdocs_downloads', 'date' ),
+			array_keys( $this->editor->list_columns( $base ) )
+		);
+	}
+
+	public function test_list_cells_for_a_document_with_versions_and_without() {
+		$id = $this->doc( 'publish' );
+		update_post_meta( $id, DocumentType::META_ACCESS, 'members' );
+		$this->version( $id, 1, 'removed', array() );
+		$this->version(
+			$id,
+			2,
+			'current',
+			array(
+				'label' => 'Rev C',
+				'date'  => '2026-03-03',
+				'ext'   => 'pdf',
+				'size'  => 1258291,
+			)
+		);
+		$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( 'UPDATE ' . Versions::table() . ' SET downloads = 4 WHERE doc_id = %d AND number = 1', $id ) );
+		$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( 'UPDATE ' . Versions::table() . ' SET downloads = 3 WHERE doc_id = %d AND number = 2', $id ) );
+		$cells = $this->cells( $id );
+		$this->assertSame( 'Logged-in users only', $cells['perfdocs_access'] );
+		$this->assertSame( 'Rev C | ' . mysql2date( get_option( 'date_format' ), '2026-03-03' ), $cells['perfdocs_version'] );
+		$this->assertSame( 'PDF, 1.2 MB', $cells['perfdocs_file'] );
+		$this->assertSame( '7', $cells['perfdocs_downloads'] );
+
+		$draft = $this->doc();
+		update_post_meta( $draft, DocumentType::META_ACCESS, 'public' );
+		$this->assertSame( array( 'Everyone', '—', 'No file', '0' ), array_values( $this->cells( $draft ) ) );
+		$bare = $this->doc();
+		delete_post_meta( $bare, DocumentType::META_ACCESS );
+		$this->assertSame( 'Logged-in users only', $this->cells( $bare )['perfdocs_access'] );
+	}
+
+	private function version( int $doc, int $number, string $state, array $extra ): void {
+		Versions::insert(
+			array(
+				'doc_id'      => $doc,
+				'number'      => $number,
+				'state'       => $state,
+				'stored_name' => 'a' . $doc . '-' . $number,
+			) + $extra
+		);
+	}
+
+	private function list_queries( int $count ): int {
+		$ids = array();
+		for ( $i = 0; $i < $count; $i++ ) {
+			$ids[] = $this->doc( 'publish' );
+		}
+		$GLOBALS['wp_query']->posts = array_map( 'get_post', $ids );
+
+		$seen   = array();
+		$filter = static function ( $sql ) use ( &$seen ) {
+			if ( false !== strpos( $sql, Versions::table() ) ) {
+				$seen[] = $sql;
+			}
+			return $sql;
+		};
+		add_filter( 'query', $filter );
+		foreach ( $ids as $id ) {
+			$this->cells( $id );
+		}
+		remove_filter( 'query', $filter );
+		return count( $seen );
+	}
+
+	public function test_list_cells_cost_two_queries_whatever_the_rows() {
+		$this->assertSame( 2, $this->list_queries( 3 ) );
+		$this->assertSame( 2, $this->list_queries( 20 ) );
+	}
+
+	public function test_list_cells_show_a_dash_when_a_read_fails() {
+		$id = $this->doc( 'publish' );
+
+		$GLOBALS['wp_query']->posts = array( get_post( $id ) );
+
+		$break = static fn( $sql ) => false !== strpos( $sql, Versions::table() ) ? 'SELECT * FROM perfdocs_no_such_table' : $sql;
+		add_filter( 'query', $break );
+		$cells = $this->cells( $id );
+		remove_filter( 'query', $break );
+		$this->assertSame( '—', $cells['perfdocs_version'] );
+		$this->assertSame( '—', $cells['perfdocs_file'] );
+		$this->assertSame( '—', $cells['perfdocs_downloads'] );
+	}
 }

@@ -8,6 +8,7 @@
 namespace Performant\DocumentLibrary\Admin;
 
 use Performant\DocumentLibrary\Documents;
+use Performant\DocumentLibrary\Front\LibraryTable;
 use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Upload;
 use Performant\DocumentLibrary\Versions;
@@ -33,6 +34,8 @@ class DocumentEditor {
 		add_action( 'admin_head-post-new.php', array( EditorBoxes::class, 'head' ) );
 		add_action( 'admin_footer', array( EditorBoxes::class, 'footer' ) );
 		add_action( 'admin_notices', array( $this, 'list_notices' ) );
+		add_filter( 'manage_' . DocumentType::POST_TYPE . '_posts_columns', array( $this, 'list_columns' ) );
+		add_action( 'manage_' . DocumentType::POST_TYPE . '_posts_custom_column', array( $this, 'list_cell' ), 10, 2 );
 		add_action( 'load-post-new.php', array( $this, 'check_cap' ) );
 		foreach ( array( 'make_current', 'remove_version' ) as $name ) {
 			add_action( 'admin_post_perfdocs_' . $name, array( $this, 'handle_' . $name ) );
@@ -269,6 +272,70 @@ class DocumentEditor {
 			delete_transient( self::NOTICE_KEY . $user );
 		}
 		return $mine;
+	}
+
+	/**
+	 * The list's columns: ours go after WordPress's two taxonomy columns, the date stays last (SPEC F6).
+	 *
+	 * @param array<string,string> $columns WordPress's columns.
+	 * @return array<string,string>
+	 */
+	public function list_columns( $columns ) {
+		$date = $columns['date'] ?? null;
+		unset( $columns['date'] );
+		$columns['perfdocs_access']    = __( 'Who can download', 'performant-document-library' );
+		$columns['perfdocs_version']   = __( 'Current version', 'performant-document-library' );
+		$columns['perfdocs_file']      = __( 'File', 'performant-document-library' );
+		$columns['perfdocs_downloads'] = __( 'Downloads', 'performant-document-library' );
+		if ( null !== $date ) {
+			$columns['date'] = $date;
+		}
+		return $columns;
+	}
+
+	/**
+	 * One cell of ours. The two reads cover the page's documents and are kept for its other cells.
+	 *
+	 * @param string $column  Column key.
+	 * @param int    $post_id Document ID.
+	 */
+	public function list_cell( $column, $post_id ): void {
+		static $reads = null;
+		if ( 0 !== strpos( (string) $column, 'perfdocs_' ) ) {
+			return;
+		}
+		$post_id = (int) $post_id;
+		if ( 'perfdocs_access' === $column ) {
+			echo 'public' === get_post_meta( $post_id, DocumentType::META_ACCESS, true ) ? esc_html__( 'Everyone', 'performant-document-library' ) : esc_html__( 'Logged-in users only', 'performant-document-library' );
+			return;
+		}
+		if ( null === $reads || ! isset( $reads['seen'][ $post_id ] ) ) {
+			$posts = isset( $GLOBALS['wp_query']->posts ) ? (array) $GLOBALS['wp_query']->posts : array();
+			$ids   = array_unique( array_merge( array( $post_id ), array_map( static fn( $p ) => (int) ( $p->ID ?? $p ), $posts ) ) );
+			$reads = array(
+				'current' => Versions::current_for( $ids ),
+				'totals'  => Versions::totals_for( $ids ),
+				'seen'    => array_flip( $ids ),
+			);
+		}
+		$dash = '—';
+		if ( 'perfdocs_downloads' === $column ) {
+			echo esc_html( is_wp_error( $reads['totals'] ) ? $dash : number_format_i18n( (int) ( $reads['totals'][ $post_id ] ?? 0 ) ) );
+			return;
+		}
+		if ( is_wp_error( $reads['current'] ) ) {
+			echo esc_html( $dash );
+			return;
+		}
+		$row = isset( $reads['current'][ $post_id ] ) ? (array) $reads['current'][ $post_id ] : null;
+		if ( 'perfdocs_file' === $column ) {
+			echo esc_html( $row ? LibraryTable::file( $row ) : __( 'No file', 'performant-document-library' ) );
+			return;
+		}
+		echo esc_html( $row ? (string) $row['label'] : $dash );
+		if ( $row && ! empty( $row['version_date'] ) ) {
+			echo '<br>' . esc_html( (string) mysql2date( get_option( 'date_format' ), (string) $row['version_date'] ) );
+		}
 	}
 
 	/**

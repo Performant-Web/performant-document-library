@@ -146,4 +146,10 @@ class DocumentTypeTest extends WP_UnitTestCase {
 		$this->assertSame( 1, DocumentType::max_documents() );
 		$this->assertTrue( DocumentType::at_cap() );
 	}
+
+	public function test_both_taxonomies_show_an_admin_column() {
+		foreach ( array( 'perfdocs_category', 'perfdocs_type' ) as $slug ) {
+			$this->assertTrue( get_taxonomy( $slug )->show_admin_column );
+		}
+	}
 }

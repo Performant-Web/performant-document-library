@@ -139,6 +139,7 @@ class VersionsTest extends WP_UnitTestCase {
 			Versions::next_number( 1 ),
 			Versions::kept_count( 1 ),
 			Versions::document_total( 1 ),
+			Versions::totals_for( array( 1 ) ),
 			Versions::total_downloads(),
 		) as $result ) {
 			$this->assertWPError( $result );
@@ -218,5 +219,23 @@ class VersionsTest extends WP_UnitTestCase {
 		$this->assertSame( 9, $map[ $b ] );
 		$this->assertCount( 2, $map );
 		$this->assertSame( array(), Versions::documents_for( array() ) );
+	}
+
+	public function test_totals_for_sums_every_state_and_gives_zero_for_no_row() {
+		$a = $this->add( 11, 1, 'removed' );
+		$b = $this->add( 11, 2, 'current' );
+		$this->add( 12, 1, 'current' );
+		global $wpdb;
+		$wpdb->query( $wpdb->prepare( 'UPDATE ' . Versions::table() . ' SET downloads = 4 WHERE id = %d', $a ) ); // phpcs:ignore WordPress.DB
+		$wpdb->query( $wpdb->prepare( 'UPDATE ' . Versions::table() . ' SET downloads = 3 WHERE id = %d', $b ) ); // phpcs:ignore WordPress.DB
+		$this->assertSame(
+			array(
+				11 => 7,
+				12 => 0,
+				13 => 0,
+			),
+			Versions::totals_for( array( 11, 12, 13 ) )
+		);
+		$this->assertSame( array(), Versions::totals_for( array() ) );
 	}
 }

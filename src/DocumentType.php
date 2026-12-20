@@ -113,7 +113,7 @@ class DocumentType {
 					'show_ui'           => true,
 					'show_in_menu'      => false,
 					'show_in_rest'      => false,
-					'show_admin_column' => false,
+					'show_admin_column' => true,
 					'rewrite'           => false,
 					'query_var'         => false,
 					'capabilities'      => array(
