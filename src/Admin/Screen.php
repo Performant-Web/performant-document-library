@@ -80,10 +80,10 @@ class Screen {
 	 * The Documents section: counts and the four buttons.
 	 */
 	private static function render_documents(): void {
-		$counts    = (array) wp_count_posts( DocumentType::POST_TYPE );
-		$published = (int) ( $counts['publish'] ?? 0 );
-		$drafts    = (int) ( $counts['draft'] ?? 0 ) + (int) ( $counts['pending'] ?? 0 ) + (int) ( $counts['future'] ?? 0 ) + (int) ( $counts['private'] ?? 0 );
-		$members   = self::members_only_count();
+		$counts    = Status::counts();
+		$published = $counts['published'];
+		$drafts    = $counts['drafts'];
+		$members   = $counts['members'];
 		echo '<h2>' . esc_html__( 'Documents', 'performant-document-library' ) . '</h2><p>';
 		/* translators: 1: published documents, 2: drafts, 3: documents for logged-in users only. */
 		$line = __( '%1$s, %2$s, %3$s.', 'performant-document-library' );
@@ -109,22 +109,6 @@ class Screen {
 			printf( '<a class="button%1$s" href="%2$s">%3$s</a> ', esc_attr( $button[2] ), esc_url( admin_url( $button[0] ) ), esc_html( $button[1] ) );
 		}
 		echo '</p>';
-	}
-
-	/**
-	 * Published documents whose access is not exactly public; a missing value counts as members (SPEC F1).
-	 */
-	private static function members_only_count(): int {
-		global $wpdb;
-		// One COUNT joined to postmeta; an uncached count is wanted on this screen.
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return (int) $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$wpdb->posts} p LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s WHERE p.post_type = %s AND p.post_status = 'publish' AND ( m.meta_value IS NULL OR m.meta_value <> 'public' )",
-				DocumentType::META_ACCESS,
-				DocumentType::POST_TYPE
-			)
-		);
 	}
 
 	/**

@@ -15,6 +15,7 @@ use WP_REST_Response;
 
 /**
  * `GET performant-docs/v1/documents`: only reads, and returns what the page itself would show that visitor.
+ * `GET performant-docs/v1/status`: the managers' read-only status, for managers only.
  */
 class Rest {
 
@@ -38,6 +39,53 @@ class Rest {
 				'methods'             => 'GET',
 				'callback'            => array( self::class, 'documents' ),
 				'permission_callback' => '__return_true',
+			)
+		);
+		register_rest_route(
+			self::NAMESPACE,
+			'/status',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( self::class, 'status' ),
+				'permission_callback' => array( self::class, 'can_manage' ),
+			)
+		);
+	}
+
+	/**
+	 * Only people who may manage documents: 401 when logged out, 403 when logged in without the capability.
+	 *
+	 * @return true|WP_Error
+	 */
+	public static function can_manage() {
+		if ( current_user_can( DocumentType::capability() ) ) {
+			return true;
+		}
+		return new WP_Error(
+			'rest_forbidden',
+			__( 'You are not allowed to do this.', 'performant-document-library' ),
+			array( 'status' => rest_authorization_required_code() )
+		);
+	}
+
+	/**
+	 * Answer the status: the header, the counts, the downloads, the protection check and the missing files.
+	 */
+	public static function status(): WP_REST_Response {
+		$state     = Status::state();
+		$downloads = Versions::total_downloads();
+		$checked   = (int) $state['protection_checked'];
+		$header    = Status::header() + array( 'links' => array() ); // The answer always carries links.
+		return new WP_REST_Response(
+			array(
+				'header'     => $header,
+				'counts'     => Status::counts(),
+				'downloads'  => is_wp_error( $downloads ) ? null : (int) $downloads,
+				'protection' => array(
+					'state'   => (string) $state['protection'],
+					'checked' => $checked ? gmdate( 'c', $checked ) : null,
+				),
+				'missing'    => count( Status::missing() ),
 			)
 		);
 	}
