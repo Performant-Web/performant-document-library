@@ -1,0 +1,19 @@
+.perfdocs-library{margin:1em 0}
+.perfdocs-library .perfdocs-form{display:flex;flex-wrap:wrap;gap:.75em;align-items:flex-end;margin-bottom:1em}
+.perfdocs-library .perfdocs-field{display:flex;flex-direction:column;gap:.25em}
+.perfdocs-library .perfdocs-field input,.perfdocs-library .perfdocs-field select{max-width:100%}
+.perfdocs-library .perfdocs-count{margin:0 0 .5em}
+.perfdocs-library .perfdocs-table{width:100%;border-collapse:collapse}
+.perfdocs-library .perfdocs-table th,.perfdocs-library .perfdocs-table td{padding:.6em .75em;text-align:left;vertical-align:top;border-bottom:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+.perfdocs-library .perfdocs-table td p{margin:.25em 0 0;opacity:.8}
+.perfdocs-library .perfdocs-pages{display:flex;flex-wrap:wrap;gap:1em;align-items:center;justify-content:space-between;margin-top:1em}
+.perfdocs-library .screen-reader-text{border:0;clip:rect(1px,1px,1px,1px);clip-path:inset(50%);height:1px;margin:-1px;overflow:hidden;padding:0;position:absolute;width:1px;word-wrap:normal}
+@media (max-width:599px){
+.perfdocs-library .perfdocs-table,.perfdocs-library .perfdocs-table tbody,.perfdocs-library .perfdocs-table tr,.perfdocs-library .perfdocs-table td{display:block;width:100%;box-sizing:border-box}
+.perfdocs-library .perfdocs-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.perfdocs-library .perfdocs-table tr{margin-bottom:1em;border:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+.perfdocs-library .perfdocs-table td{border-bottom:0}
+.perfdocs-library .perfdocs-table td::before{content:attr(data-label);display:block;font-weight:600;font-size:.85em;opacity:.7}
+.perfdocs-library .perfdocs-form,.perfdocs-library .perfdocs-field{display:block}
+.perfdocs-library .perfdocs-field{margin-bottom:.5em}
+}

@@ -1,0 +1,114 @@
+<?php
+/**
+ * The library's table: header, rows and each row's link (SPEC F4 The table).
+ *
+ * @package Performant\DocumentLibrary\Front
+ */
+
+namespace Performant\DocumentLibrary\Front;
+
+/**
+ * Prints the table from Query::run() rows. Everything printed is escaped here.
+ */
+class LibraryTable {
+
+	/**
+	 * The table.
+	 *
+	 * @param array<int, array<string, mixed>> $rows    Query::run() rows.
+	 * @param string[]                         $columns The block's columns, in order.
+	 * @param bool                             $open    Open PDFs and images in the browser.
+	 * @param array<string, string>            $labels  Labels.
+	 */
+	public static function render( array $rows, array $columns, bool $open, array $labels ): string {
+		$html = '<table class="perfdocs-table"><thead><tr><th scope="col">' . esc_html( $labels['col_title'] ) . '</th>';
+		foreach ( $columns as $column ) {
+			$html .= '<th scope="col">' . esc_html( $labels[ 'col_' . $column ] ) . '</th>';
+		}
+		$html .= '<th scope="col"><span class="screen-reader-text">' . esc_html( $labels['download'] ) . '</span></th></tr></thead><tbody>';
+		foreach ( $rows as $row ) {
+			$html .= self::row( $row, $columns, $open, $labels );
+		}
+		return $html . '</tbody></table>';
+	}
+
+	/**
+	 * One row.
+	 *
+	 * @param array<string, mixed>  $row     Row.
+	 * @param string[]              $columns Columns.
+	 * @param bool                  $open    Open in the browser.
+	 * @param array<string, string> $labels  Labels.
+	 */
+	private static function row( array $row, array $columns, bool $open, array $labels ): string {
+		$description = wp_trim_words( wp_strip_all_tags( (string) $row['description'] ), 40 );
+		$title       = '<td data-label="' . esc_attr( $labels['col_title'] ) . '">' . esc_html( (string) $row['title'] )
+			. ( '' === $description ? '' : '<p>' . esc_html( $description ) . '</p>' ) . '</td>';
+		$cells       = '';
+		foreach ( $columns as $column ) {
+			$cells .= '<td data-label="' . esc_attr( $labels[ 'col_' . $column ] ) . '">' . esc_html( self::value( $row, $column ) ) . '</td>';
+		}
+		$cells .= '<td data-label="' . esc_attr( $labels['download'] ) . '">' . self::link( $row, $open, $labels ) . '</td>';
+		return '<tr>' . $title . $cells . '</tr>';
+	}
+
+	/**
+	 * The text of one cell.
+	 *
+	 * @param array<string, mixed> $row    Row.
+	 * @param string               $column Column name.
+	 */
+	private static function value( array $row, string $column ): string {
+		switch ( $column ) {
+			case 'category':
+				return implode( ', ', (array) $row['categories'] );
+			case 'type':
+				return implode( ', ', (array) $row['types'] );
+			case 'version':
+				return (string) $row['version'];
+			case 'date':
+				return '' === $row['date'] ? '' : (string) mysql2date( get_option( 'date_format' ), $row['date'] );
+			default:
+				return self::file( $row );
+		}
+	}
+
+	/**
+	 * "PDF, 1.2 MB".
+	 *
+	 * @param array<string, mixed> $row Row.
+	 */
+	private static function file( array $row ): string {
+		$parts = array_filter(
+			array(
+				strtoupper( (string) $row['ext'] ),
+				$row['size'] > 0 ? (string) size_format( (int) $row['size'], 1 ) : '',
+			)
+		);
+		return implode( ', ', $parts );
+	}
+
+	/**
+	 * The download or open link, through the `perfdocs_row_link` filter.
+	 *
+	 * @param array<string, mixed>  $row    Row.
+	 * @param bool                  $open   Open in the browser.
+	 * @param array<string, string> $labels Labels.
+	 */
+	private static function link( array $row, bool $open, array $labels ): string {
+		$viewable = $open && in_array( strtolower( (string) $row['ext'] ), Library::OPEN_TYPES, true );
+		$href     = $viewable ? add_query_arg( 'view', 1, $row['link'] ) : (string) $row['link'];
+		$file     = self::file( $row );
+		$name     = (string) $row['title'] . ( '' === $file ? '' : ' (' . $file . ')' );
+		$aria     = sprintf( $viewable ? $labels['open_aria'] : $labels['download_aria'], $name );
+		$html     = '<a href="' . esc_url( $href ) . '" aria-label="' . esc_attr( $aria ) . '">' . esc_html( $viewable ? $labels['open'] : $labels['download'] ) . '</a>';
+		$data     = array(
+			'id'    => $row['id'],
+			'title' => $row['title'],
+			'ext'   => $row['ext'],
+			'size'  => $row['size'],
+			'link'  => $href,
+		);
+		return (string) apply_filters( 'perfdocs_row_link', $html, $data );
+	}
+}

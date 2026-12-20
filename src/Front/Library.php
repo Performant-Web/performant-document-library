@@ -1,0 +1,297 @@
+<?php
+/**
+ * The library's markup: form, results region, table, page links and states (SPEC F4).
+ *
+ * @package Performant\DocumentLibrary\Front
+ */
+
+namespace Performant\DocumentLibrary\Front;
+
+use Performant\DocumentLibrary\DocumentType;
+use WP_Term;
+
+/**
+ * Prints the library from Front\Query's data. Everything printed is escaped here.
+ */
+class Library {
+
+	const STYLE = 'perfdocs-library';
+
+	const OPEN_TYPES = array( 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp' );
+
+	/**
+	 * The whole library: container, form and results region.
+	 *
+	 * @param array<string, mixed> $settings Query::settings() output.
+	 * @param array<string, mixed> $request  Query::request() output.
+	 */
+	public static function render( array $settings, array $request ): string {
+		$labels = self::labels();
+		$result = Query::run( $settings, $request );
+		$inner  = '';
+		if ( self::is_empty( $result, $request ) ) {
+			$inner = '<p>' . esc_html( $labels['empty'] ) . '</p>';
+		} else {
+			$inner = self::form( $settings, $request, $labels ) . self::region( $settings, $request, $result, $labels );
+		}
+		return '<div class="perfdocs-library" data-perfdocs-library>' . $inner . '</div>';
+	}
+
+	/**
+	 * The results region's content only (the REST route returns it).
+	 *
+	 * @param array<string, mixed> $settings Query::settings() output.
+	 * @param array<string, mixed> $request  Query::request() output.
+	 */
+	public static function results( array $settings, array $request ): string {
+		$labels = self::labels();
+		$result = Query::run( $settings, $request );
+		if ( self::is_empty( $result, $request ) ) {
+			return '<p>' . esc_html( $labels['empty'] ) . '</p>';
+		}
+		return self::inner( $settings, $request, $result, $labels );
+	}
+
+	/**
+	 * Register the stylesheet; Front\Embed enqueues it.
+	 */
+	public static function style_handle(): string {
+		if ( ! wp_style_is( self::STYLE, 'registered' ) ) {
+			wp_register_style( self::STYLE, plugins_url( 'assets/library.css', PERFDOCS_FILE ), array(), PERFDOCS_VERSION );
+		}
+		return self::STYLE;
+	}
+
+	/**
+	 * Every front-end string, filtered once per request.
+	 *
+	 * @return array<string, string>
+	 */
+	public static function labels(): array {
+		$labels = array(
+			'search'         => __( 'Search documents', 'performant-document-library' ),
+			'all_categories' => __( 'All categories', 'performant-document-library' ),
+			'all_types'      => __( 'All types', 'performant-document-library' ),
+			'sort_by'        => __( 'Sort by', 'performant-document-library' ),
+			'sort_title'     => __( 'Title', 'performant-document-library' ),
+			'sort_newest'    => __( 'Newest', 'performant-document-library' ),
+			'submit'         => __( 'Search', 'performant-document-library' ),
+			/* translators: 1: first row number, 2: last row number, 3: total. */
+			'showing'        => __( 'Showing %1$s–%2$s of %3$s documents', 'performant-document-library' ),
+			/* translators: 1: first row number, 2: last row number, 3: total. */
+			'showing_one'    => __( 'Showing %1$s–%2$s of %3$s document', 'performant-document-library' ),
+			'pages'          => __( 'Pages', 'performant-document-library' ),
+			'previous'       => __( 'Previous', 'performant-document-library' ),
+			'next'           => __( 'Next', 'performant-document-library' ),
+			/* translators: 1: page number, 2: number of pages. */
+			'page_of'        => __( 'Page %1$s of %2$s', 'performant-document-library' ),
+			'download'       => __( 'Download', 'performant-document-library' ),
+			'open'           => __( 'Open', 'performant-document-library' ),
+			/* translators: %s: document title and, in brackets, its type and size. */
+			'download_aria'  => __( 'Download %s', 'performant-document-library' ),
+			/* translators: %s: document title and, in brackets, its type and size. */
+			'open_aria'      => __( 'Open %s', 'performant-document-library' ),
+			'empty'          => __( 'No documents are available yet.', 'performant-document-library' ),
+			'no_match'       => __( 'No documents match. Clear the search to see all documents.', 'performant-document-library' ),
+			'clear'          => __( 'Clear', 'performant-document-library' ),
+			'loading'        => __( 'Loading documents…', 'performant-document-library' ),
+			'col_title'      => __( 'Title', 'performant-document-library' ),
+			'col_category'   => __( 'Categories', 'performant-document-library' ),
+			'col_type'       => __( 'Type', 'performant-document-library' ),
+			'col_version'    => __( 'Version', 'performant-document-library' ),
+			'col_date'       => __( 'Date', 'performant-document-library' ),
+			'col_file'       => __( 'File', 'performant-document-library' ),
+		);
+		$labels = apply_filters( 'perfdocs_labels', $labels );
+		return array_map( 'strval', array_filter( (array) $labels, 'is_scalar' ) );
+	}
+
+	/**
+	 * Nothing to list for this visitor and nothing searched or chosen.
+	 *
+	 * @param array<string, mixed> $result  Query::run() output.
+	 * @param array<string, mixed> $request Request.
+	 */
+	private static function is_empty( array $result, array $request ): bool {
+		return 0 === $result['total'] && '' === $request['s'] && ! $request['cat'] && ! $request['type'];
+	}
+
+	/**
+	 * The results region, with its wrapper.
+	 *
+	 * @param array<string, mixed>  $settings Settings.
+	 * @param array<string, mixed>  $request  Request.
+	 * @param array<string, mixed>  $result   Query::run() output.
+	 * @param array<string, string> $labels   Labels.
+	 */
+	private static function region( array $settings, array $request, array $result, array $labels ): string {
+		return '<div class="perfdocs-results" aria-live="polite" data-loading="' . esc_attr( $labels['loading'] ) . '">'
+			. self::inner( $settings, $request, $result, $labels ) . '</div>';
+	}
+
+	/**
+	 * Count line, table or no-match text, and page links.
+	 *
+	 * @param array<string, mixed>  $settings Settings.
+	 * @param array<string, mixed>  $request  Request.
+	 * @param array<string, mixed>  $result   Query::run() output.
+	 * @param array<string, string> $labels   Labels.
+	 */
+	private static function inner( array $settings, array $request, array $result, array $labels ): string {
+		if ( ! $result['rows'] ) {
+			return '<p>' . esc_html( $labels['no_match'] ) . ' <a href="' . esc_url( self::base_url() ) . '">' . esc_html( $labels['clear'] ) . '</a></p>';
+		}
+		$per   = (int) $settings['per_page'];
+		$first = ( $result['page'] - 1 ) * $per + 1;
+		$text  = 1 === $result['total'] ? $labels['showing_one'] : $labels['showing'];
+		$count = sprintf( $text, number_format_i18n( $first ), number_format_i18n( $first + count( $result['rows'] ) - 1 ), number_format_i18n( $result['total'] ) );
+		return '<p class="perfdocs-count">' . esc_html( $count ) . '</p>'
+			. LibraryTable::render( $result['rows'], (array) $settings['columns'], (bool) $settings['open_in_browser'], $labels )
+			. self::pager( $request, $result, $labels );
+	}
+
+	/**
+	 * Previous, "Page n of m" and Next.
+	 *
+	 * @param array<string, mixed>  $request Request.
+	 * @param array<string, mixed>  $result  Query::run() output.
+	 * @param array<string, string> $labels  Labels.
+	 */
+	private static function pager( array $request, array $result, array $labels ): string {
+		$page = (int) $result['page'];
+		$html = '<nav class="perfdocs-pages" aria-label="' . esc_attr( $labels['pages'] ) . '">';
+		if ( $page > 1 ) {
+			$html .= '<a href="' . esc_url( self::page_url( $request, $page - 1 ) ) . '">' . esc_html( $labels['previous'] ) . '</a>';
+		}
+		$html .= '<span>' . esc_html( sprintf( $labels['page_of'], number_format_i18n( $page ), number_format_i18n( max( 1, (int) $result['pages'] ) ) ) ) . '</span>';
+		if ( $page < $result['pages'] ) {
+			$html .= '<a href="' . esc_url( self::page_url( $request, $page + 1 ) ) . '">' . esc_html( $labels['next'] ) . '</a>';
+		}
+		return $html . '</nav>';
+	}
+
+	/**
+	 * The page's address with the current choices and a page number.
+	 *
+	 * @param array<string, mixed> $request Request.
+	 * @param int                  $page    Page number.
+	 */
+	private static function page_url( array $request, int $page ): string {
+		$args = array(
+			'dl_s'    => $request['s'],
+			'dl_cat'  => $request['cat'] ? $request['cat'] : null,
+			'dl_type' => $request['type'] ? $request['type'] : null,
+			'dl_sort' => $request['sort'],
+			'dl_page' => $page > 1 ? $page : null,
+		);
+		return add_query_arg( array_filter( $args, static fn( $value ): bool => null !== $value && '' !== $value ), self::base_url( true ) );
+	}
+
+	/**
+	 * The current page's address without `dl_` values.
+	 *
+	 * @param bool $keep_query Keep the other query values.
+	 */
+	private static function base_url( bool $keep_query = false ): string {
+		$uri    = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( (string) $_SERVER['REQUEST_URI'] ) ) : '/';
+		$origin = (string) preg_replace( '#^(https?://[^/]+).*#', '$1', home_url() );
+		$url    = remove_query_arg( array( 'dl_s', 'dl_cat', 'dl_type', 'dl_sort', 'dl_page' ), $origin . ( '' === $uri ? '/' : $uri ) );
+		return $keep_query ? $url : (string) strtok( $url, '?' );
+	}
+
+	/**
+	 * The GET form.
+	 *
+	 * @param array<string, mixed>  $settings Settings.
+	 * @param array<string, mixed>  $request  Request.
+	 * @param array<string, string> $labels   Labels.
+	 */
+	private static function form( array $settings, array $request, array $labels ): string {
+		$html  = '<form class="perfdocs-form" method="get" action="' . esc_url( self::base_url() ) . '">';
+		$html .= self::hidden_inputs();
+		if ( $settings['search'] ) {
+			$html .= '<div class="perfdocs-field"><label for="dl_s">' . esc_html( $labels['search'] ) . '</label>'
+				. '<input type="search" id="dl_s" name="dl_s" maxlength="' . (int) Query::SEARCH_MAX . '" value="' . esc_attr( $request['s'] ) . '"></div>';
+		}
+		if ( $settings['filters'] ) {
+			$html .= self::select( 'dl_cat', $labels['all_categories'], self::options( DocumentType::CATEGORY, $settings ), (int) $request['cat'] );
+			$html .= self::select( 'dl_type', $labels['all_types'], self::options( DocumentType::TYPE, $settings ), (int) $request['type'] );
+		}
+		$sorts = array(
+			'title' => $labels['sort_title'],
+			'date'  => $labels['sort_newest'],
+		);
+		$html .= self::select( 'dl_sort', '', $sorts, $request['sort'], $labels['sort_by'] );
+		return $html . '<button type="submit">' . esc_html( $labels['submit'] ) . '</button></form>';
+	}
+
+	/**
+	 * Hidden inputs for the page's own query values (page_id, p), so plain permalinks work.
+	 */
+	private static function hidden_inputs(): string {
+		$html = '';
+		$args = array();
+		wp_parse_str( (string) wp_parse_url( self::base_url( true ), PHP_URL_QUERY ), $args );
+		foreach ( $args as $name => $value ) {
+			if ( is_scalar( $value ) ) {
+				$html .= '<input type="hidden" name="' . esc_attr( (string) $name ) . '" value="' . esc_attr( (string) $value ) . '">';
+			}
+		}
+		return $html;
+	}
+
+	/**
+	 * A labelled select.
+	 *
+	 * @param string                    $name    Field name, also its id.
+	 * @param string                    $first   Text of the empty first option; '' for none.
+	 * @param array<int|string, string> $options Value => text.
+	 * @param int|string                $current Selected value.
+	 * @param string                    $label   Visible label; defaults to the first option's text.
+	 */
+	private static function select( string $name, string $first, array $options, $current, string $label = '' ): string {
+		$html = '<div class="perfdocs-field"><label for="' . esc_attr( $name ) . '"' . ( '' === $label ? ' class="screen-reader-text"' : '' ) . '>' . esc_html( '' === $label ? $first : $label ) . '</label>'
+			. '<select id="' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '">';
+		if ( '' !== $first ) {
+			$html .= '<option value="">' . esc_html( $first ) . '</option>';
+		}
+		foreach ( $options as $value => $text ) {
+			$html .= '<option value="' . esc_attr( (string) $value ) . '"' . selected( (string) $current, (string) $value, false ) . '>' . esc_html( $text ) . '</option>';
+		}
+		return $html . '</select></div>';
+	}
+
+	/**
+	 * Term id => name, parents before children, each level indented with a non-breaking prefix.
+	 *
+	 * @param string               $taxonomy Taxonomy.
+	 * @param array<string, mixed> $settings Settings.
+	 * @return array<int, string>
+	 */
+	private static function options( string $taxonomy, array $settings ): array {
+		$terms = Query::terms( $taxonomy, $settings );
+		$ids   = wp_list_pluck( $terms, 'term_id' );
+		$by    = array();
+		foreach ( $terms as $term ) {
+			$by[ in_array( $term->parent, $ids, true ) ? $term->parent : 0 ][] = $term;
+		}
+		$out = array();
+		self::walk( $by, 0, 0, $out );
+		return $out;
+	}
+
+	/**
+	 * Add a level of terms and, under each, its children.
+	 *
+	 * @param array<int, WP_Term[]> $by    Terms by parent id.
+	 * @param int                   $under  Parent id.
+	 * @param int                   $depth  Level.
+	 * @param array<int, string>    $out    Result.
+	 */
+	private static function walk( array $by, int $under, int $depth, array &$out ): void {
+		foreach ( $by[ $under ] ?? array() as $term ) {
+			$out[ $term->term_id ] = str_repeat( "\u{00A0}\u{00A0}", $depth ) . $term->name;
+			self::walk( $by, $term->term_id, $depth + 1, $out );
+		}
+	}
+}
