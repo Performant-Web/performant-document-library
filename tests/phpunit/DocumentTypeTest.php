@@ -51,8 +51,13 @@ class DocumentTypeTest extends WP_UnitTestCase {
 			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
 			$this->assertSame( $can, current_user_can( 'edit_post', $id ), $role );
 			$this->assertSame( $can, current_user_can( 'delete_post', $id ), $role );
-			$this->assertSame( $can, current_user_can( 'publish_posts' ) && current_user_can( get_post_type_object( DocumentType::POST_TYPE )->cap->publish_posts ), $role );
+			$publish = get_post_type_object( DocumentType::POST_TYPE )->cap->publish_posts;
+			$this->assertSame( $can, current_user_can( $publish ), $role );
 		}
+	}
+
+	public function test_publish_posts_cap_is_the_filtered_capability() {
+		$this->assertSame( DocumentType::capability(), get_post_type_object( DocumentType::POST_TYPE )->cap->publish_posts );
 	}
 
 	public function test_capability_filter() {
@@ -85,6 +90,43 @@ class DocumentTypeTest extends WP_UnitTestCase {
 		$c  = get_post( $id )->post_content;
 		$this->assertSame( 1000, mb_strlen( $c ) );
 		$this->assertStringNotContainsString( '<', $c );
+	}
+
+	/**
+	 * Saves through wp_update_post() with slashed content, as the editor does.
+	 *
+	 * @param string $content Description text as typed.
+	 * @return string Description as stored.
+	 */
+	private function save_content( string $content ): string {
+		$id = $this->doc( array( 'post_content' => 'x' ) );
+		wp_update_post(
+			wp_slash(
+				array(
+					'ID'           => $id,
+					'post_content' => $content,
+				)
+			)
+		);
+		return get_post( $id )->post_content;
+	}
+
+	public function test_description_of_1000_quotes_and_backslashes_keeps_all_characters() {
+		$text = str_repeat( 'a\'"\\', 250 );
+		$this->assertSame( 1000, mb_strlen( $text ) );
+		$this->assertSame( $text, $this->save_content( $text ) );
+	}
+
+	public function test_description_over_1000_characters_keeps_the_first_1000() {
+		$text = str_repeat( 'a\'"\\', 251 );
+		$this->assertSame( mb_substr( $text, 0, 1000 ), $this->save_content( $text ) );
+	}
+
+	public function test_description_cut_can_end_on_a_backslash() {
+		$text  = str_repeat( 'a\'"\\', 250 ) . 'zz';
+		$saved = $this->save_content( $text );
+		$this->assertSame( str_repeat( 'a\'"\\', 250 ), $saved );
+		$this->assertStringEndsWith( '\\', $saved );
 	}
 
 	public function test_untrash_restores_status() {
