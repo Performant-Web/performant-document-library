@@ -177,13 +177,16 @@ class DocumentType {
 	/**
 	 * The description is plain text of at most 1,000 characters.
 	 *
+	 * WordPress passes this filter slashed data, so unslash before counting: otherwise each quote
+	 * or backslash counts twice and the cut can split a backslash from its character.
+	 *
 	 * @param array<string,mixed> $data Post data about to be saved.
 	 * @return array<string,mixed>
 	 */
 	public static function clean_description( $data ) {
 		if ( isset( $data['post_type'] ) && self::POST_TYPE === $data['post_type'] ) {
-			$text                 = wp_strip_all_tags( (string) $data['post_content'] );
-			$data['post_content'] = mb_substr( $text, 0, self::DESCRIPTION_MAX );
+			$text                 = wp_strip_all_tags( wp_unslash( (string) $data['post_content'] ) );
+			$data['post_content'] = wp_slash( mb_substr( $text, 0, self::DESCRIPTION_MAX ) );
 		}
 		return $data;
 	}
