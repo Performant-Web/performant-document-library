@@ -161,4 +161,62 @@ class VersionsTest extends WP_UnitTestCase {
 		);
 		$this->assert_all_reads_fail();
 	}
+
+	private function post( string $status ): int {
+		return self::factory()->post->create(
+			array(
+				'post_type'   => 'perfdocs_doc',
+				'post_status' => $status,
+			)
+		);
+	}
+
+	private function downloads( int $doc, int $n ): void {
+		$id = $this->add( $doc, 1 );
+		$GLOBALS['wpdb']->update( Versions::table(), array( 'downloads' => $n ), array( 'id' => $id ) ); // phpcs:ignore WordPress.DB
+	}
+
+	public function test_most_downloaded_ranks_published_only() {
+		$docs = array();
+		for ( $i = 0; $i < 12; $i++ ) {
+			$docs[ $i ] = $this->post( 'publish' );
+			$this->downloads( $docs[ $i ], 10 + $i );
+		}
+		$tie = $this->post( 'publish' );
+		$this->downloads( $tie, 21 ); // Ties with $docs[11]'s 21; the lower id wins.
+		$draft = $this->post( 'draft' );
+		$this->downloads( $draft, 500 );
+		$trash = $this->post( 'trash' );
+		$this->downloads( $trash, 500 );
+		$zero = $this->post( 'publish' );
+		$this->downloads( $zero, 0 );
+		$rows = Versions::most_downloaded();
+		$this->assertCount( 10, $rows );
+		$this->assertSame( $docs[11], $rows[0]['doc_id'] );
+		$this->assertSame( $tie, $rows[1]['doc_id'] );
+		$this->assertSame( 21, $rows[1]['total'] );
+		$this->assertNotContains( $draft, array_column( $rows, 'doc_id' ) );
+		$this->assertNotContains( $trash, array_column( $rows, 'doc_id' ) );
+		$this->assertNotContains( $zero, array_column( $rows, 'doc_id' ) );
+	}
+
+	public function test_most_downloaded_reports_a_broken_read() {
+		add_filter(
+			'query',
+			static function ( $sql ) {
+				return str_contains( $sql, 'HAVING' ) ? 'SELECT * FROM perfdocs_no_such_table' : $sql;
+			}
+		);
+		$this->assertWPError( Versions::most_downloaded() );
+	}
+
+	public function test_documents_for_maps_versions_to_documents() {
+		$a   = $this->add( 7, 1 );
+		$b   = $this->add( 9, 1 );
+		$map = Versions::documents_for( array( $a, $b, $a ) );
+		$this->assertSame( 7, $map[ $a ] );
+		$this->assertSame( 9, $map[ $b ] );
+		$this->assertCount( 2, $map );
+		$this->assertSame( array(), Versions::documents_for( array() ) );
+	}
 }

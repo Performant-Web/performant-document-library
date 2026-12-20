@@ -374,6 +374,63 @@ class Versions {
 	}
 
 	/**
+	 * Which document each version belongs to, in one query.
+	 *
+	 * @param int[] $version_ids Version IDs.
+	 * @return array<int, int>|WP_Error Version ID => document ID.
+	 */
+	public static function documents_for( array $version_ids ) {
+		global $wpdb;
+		$version_ids = array_values( array_unique( array_map( 'absint', $version_ids ) ) );
+		if ( ! $version_ids ) {
+			return array();
+		}
+		$table = self::table();
+		$in    = implode( ',', array_fill( 0, count( $version_ids ), '%d' ) );
+		$rows  = self::rows( $wpdb->prepare( "SELECT id, doc_id FROM {$table} WHERE id IN ({$in})", $version_ids ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders
+		if ( is_wp_error( $rows ) ) {
+			return $rows;
+		}
+		$map = array();
+		foreach ( $rows as $row ) {
+			$row                     = (array) $row;
+			$map[ (int) $row['id'] ] = (int) $row['doc_id'];
+		}
+		return $map;
+	}
+
+	/**
+	 * The published documents with the most downloads (totals above 0), ties by the lower document ID.
+	 *
+	 * @param int $limit How many.
+	 * @return array<int, array{doc_id: int, total: int}>|WP_Error
+	 */
+	public static function most_downloaded( int $limit = 10 ) {
+		global $wpdb;
+		$table = self::table();
+		$rows  = self::rows(
+			$wpdb->prepare(
+				"SELECT v.doc_id, SUM(v.downloads) AS total FROM {$table} v JOIN {$wpdb->posts} p ON p.ID = v.doc_id WHERE p.post_type = %s AND p.post_status = 'publish' GROUP BY v.doc_id HAVING total > 0 ORDER BY total DESC, v.doc_id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				'perfdocs_doc',
+				max( 1, $limit )
+			)
+		);
+		if ( is_wp_error( $rows ) ) {
+			return $rows;
+		}
+		return array_map(
+			static function ( $row ): array {
+				$row = (array) $row;
+				return array(
+					'doc_id' => (int) $row['doc_id'],
+					'total'  => (int) $row['total'],
+				);
+			},
+			$rows
+		);
+	}
+
+	/**
 	 * Delete every version row of a document.
 	 *
 	 * @param int $doc_id Document ID.

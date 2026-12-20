@@ -130,6 +130,115 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertSame( \Performant\DocumentLibrary\Lifecycle::default_state(), Status::state() );
 	}
 
+	private function version_of( int $doc ): int {
+		return (int) Versions::insert(
+			array(
+				'doc_id'      => $doc,
+				'number'      => 1,
+				'state'       => 'current',
+				'stored_name' => 'm' . $doc,
+			)
+		);
+	}
+
+	/**
+	 * A held clean-up reads as amber with its reason.
+	 *
+	 * @dataProvider held_reasons
+	 * @param string $code   The reason code.
+	 * @param string $reason The reason text.
+	 */
+	public function test_held_cleanup_is_amber_with_the_reason( string $code, string $reason ) {
+		Status::update( array( 'cleanup_held' => array( 'reason' => $code, 'time' => 1700000000 ) ) ); // phpcs:ignore
+		$header = Status::header();
+		$this->assertSame( 'amber', $header['colour'] );
+		$date = wp_date( get_option( 'date_format' ), 1700000000 );
+		$this->assertSame( "The daily clean-up deleted nothing on $date: $reason. No file will be deleted until the table can be read and matches the documents again. Restore the plugin's table from a backup, or ask your host.", $header['text'] );
+	}
+
+	public function one() {
+		return 1;
+	}
+
+	public function held_reasons(): array {
+		return array(
+			array( 'table_missing', "the plugin's table is missing" ),
+			array( 'read_failed', "the plugin's table could not be read" ),
+			array( 'table_untrusted', "the plugin's table has no current version for a document that had one" ),
+			array( 'nonsense', "the plugin's table could not be read" ),
+		);
+	}
+
+	public function test_missing_files_line_links_each_document_once() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$a = $this->doc();
+		$b = $this->doc();
+		Status::add_missing( $this->version_of( $a ) );
+		Status::add_missing( $this->version_of( $b ) );
+		$extra = (int) Versions::insert( array( 'doc_id' => $a, 'number' => 2, 'state' => 'removed', 'stored_name' => 'x' . $a ) ); // phpcs:ignore
+		Status::add_missing( $extra );
+		$header = Status::header();
+		$this->assertSame( 'amber', $header['colour'] );
+		$this->assertStringStartsWith( '3 files are missing from the documents folder.', $header['text'] );
+		$this->assertCount( 2, $header['links'] );
+		$this->assertStringContainsString( 'post=' . $a, $header['links'][0]['url'] );
+	}
+
+	public function test_fifty_missing_reads_fifty_or_more() {
+		for ( $i = 1; $i <= 50; $i++ ) {
+			Status::add_missing( $i );
+		}
+		$this->assertStringStartsWith( '50 or more files are missing', Status::header()['text'] );
+	}
+
+	public function test_cap_line() {
+		$this->doc();
+		add_filter( 'perfdocs_max_documents', array( $this, 'one' ) );
+		$header = Status::header();
+		remove_filter( 'perfdocs_max_documents', array( $this, 'one' ) );
+		$this->assertSame( 'amber', $header['colour'] );
+		$this->assertStringContainsString( '1 document is the limit. Trashed documents count until the trash is emptied.', $header['text'] );
+		$this->assertStringContainsString( 'perfdocs_max_documents', $header['text'] );
+	}
+
+	public function test_held_beats_missing_and_red_beats_held() {
+		Status::add_missing( 1 );
+		Status::update( array( 'cleanup_held' => array( 'reason' => 'read_failed', 'time' => 1700000000 ) ) ); // phpcs:ignore
+		$this->assertStringStartsWith( 'The daily clean-up', Status::header()['text'] );
+		Status::update( array( 'table_error' => 'x' ) );
+		$this->assertSame( 'red', Status::header()['colour'] );
+	}
+
+	public function test_screen_without_downloads_and_members_count() {
+		$this->doc( 'draft' );
+		$pub = $this->doc();
+		delete_post_meta( $pub, '_perfdocs_access' );
+		ob_start();
+		Screen::render();
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'No downloads counted yet.', $html );
+		$this->assertStringContainsString( '1 published, 1 draft, 1 for logged-in users only.', $html );
+		$this->assertStringContainsString( 'taxonomy=perfdocs_type', $html );
+	}
+
+	public function test_screen_with_many_documents_stays_within_budget() {
+		global $wpdb;
+		$ids = array();
+		for ( $i = 0; $i < 12; $i++ ) {
+			$ids[] = $this->doc( 'publish', $i + 1 );
+		}
+		for ( $i = 0; $i < 10; $i++ ) {
+			Status::add_missing( $this->version_of( $this->doc() ) );
+		}
+		wp_cache_flush();
+		$before = $wpdb->num_queries;
+		ob_start();
+		Screen::render();
+		$html = ob_get_clean();
+		$this->assertLessThanOrEqual( 12, $wpdb->num_queries - $before );
+		$this->assertStringContainsString( 'Counts are requests for a file', $html );
+	}
+
 	public function test_screen_costs_twelve_queries_or_fewer() {
 		global $wpdb;
 		$this->doc( 'publish', 2 );
