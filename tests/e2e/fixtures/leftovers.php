@@ -55,8 +55,21 @@ if ( is_multisite() ) {
 	$perfdocs_scan( 'sitemeta', $wpdb->prepare( "SELECT DISTINCT meta_key FROM {$wpdb->sitemeta} WHERE meta_key LIKE %s", $perfdocs_like ) );
 }
 $perfdocs_scan( 'usermeta', $wpdb->prepare( "SELECT DISTINCT meta_key FROM {$wpdb->usermeta} WHERE meta_key LIKE %s", $perfdocs_like ) );
-foreach ( (array) glob( wp_upload_dir( null, false )['basedir'] . '/*perfdocs*' ) as $perfdocs_path ) {
-	$perfdocs_found[] = 'uploads:' . basename( (string) $perfdocs_path );
+foreach ( $perfdocs_sites as $perfdocs_site ) {
+	if ( is_multisite() ) {
+		switch_to_blog( (int) $perfdocs_site );
+	}
+	$perfdocs_uploads = wp_upload_dir( null, false )['basedir'];
+	foreach ( (array) glob( $perfdocs_uploads . '/*perfdocs*' ) as $perfdocs_path ) {
+		$perfdocs_found[] = 'uploads:' . basename( (string) $perfdocs_path );
+	}
+	// The store folder (Store::FOLDER), named in readme.txt.
+	if ( is_dir( $perfdocs_uploads . '/performant-document-library' ) ) {
+		$perfdocs_found[] = 'uploads:performant-document-library';
+	}
+	if ( is_multisite() ) {
+		restore_current_blog();
+	}
 }
 
 $perfdocs_found = array_values( array_unique( $perfdocs_found ) );
