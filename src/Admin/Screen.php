@@ -12,6 +12,8 @@ use Performant\DocumentLibrary\Lifecycle;
 use Performant\DocumentLibrary\Status;
 use Performant\DocumentLibrary\Versions;
 
+// phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput -- save_keep_data() checks the capability and nonce first; the one value is compared, not stored raw.
+
 /**
  * No tabs, no settings, no script. Nothing is printed outside this screen.
  */
@@ -19,11 +21,17 @@ class Screen {
 
 	const SLUG = 'performant-document-library';
 
+	const KEEP_ACTION = 'perfdocs_keep_data';
+
+	const KEEP_OPTION = 'perfdocs_keep_data';
+
 	/**
-	 * Add the submenu.
+	 * Add the submenu and the "Keep data" action.
 	 */
 	public static function init(): void {
 		add_action( 'admin_menu', array( self::class, 'add_menu' ) );
+		add_action( 'admin_post_' . self::KEEP_ACTION, array( self::class, 'handle_keep_data' ) );
+		add_action( 'admin_post_nopriv_' . self::KEEP_ACTION, array( self::class, 'refuse_keep_data' ) );
 	}
 
 	/**
@@ -64,6 +72,7 @@ class Screen {
 		echo '<h2>' . esc_html__( 'Add several at once', 'performant-document-library' ) . '</h2>';
 		BulkAdd::render_form();
 		self::render_most_downloaded();
+		self::render_foot();
 		echo '</div>';
 	}
 
@@ -136,5 +145,57 @@ class Screen {
 			);
 		}
 		echo '</tbody></table><p>' . esc_html__( 'Counts are requests for a file, not people. Nothing about a visitor is stored.', 'performant-document-library' ) . '</p>';
+	}
+
+	/**
+	 * The "Keep data" box at the foot: uninstall keeps documents and files only when it is ticked (SPEC F6).
+	 */
+	public static function render_foot(): void {
+		echo '<h2>' . esc_html__( 'When the plugin is deleted', 'performant-document-library' ) . '</h2>';
+		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '">';
+		echo '<input type="hidden" name="action" value="' . esc_attr( self::KEEP_ACTION ) . '">';
+		wp_nonce_field( self::KEEP_ACTION );
+		printf(
+			'<p><label><input type="checkbox" name="keep_data" value="1"%1$s> %2$s</label></p>',
+			checked( '1' === get_option( self::KEEP_OPTION ), true, false ),
+			esc_html__( 'Keep documents and files when the plugin is deleted', 'performant-document-library' )
+		);
+		echo '<p class="description">' . esc_html__( 'When this is off, deleting the plugin deletes every document and every uploaded file.', 'performant-document-library' ) . '</p>';
+		submit_button( __( 'Save', 'performant-document-library' ), 'secondary' );
+		echo '</form>';
+	}
+
+	/**
+	 * The 403 for anyone who isn't allowed, and for a logged-out request.
+	 */
+	public static function refuse_keep_data(): void {
+		wp_die( esc_html__( 'You are not allowed to do this.', 'performant-document-library' ), '', array( 'response' => 403 ) );
+	}
+
+	/**
+	 * Save the box, then go back to our screen.
+	 */
+	public static function handle_keep_data(): void {
+		wp_safe_redirect( self::save_keep_data() );
+		exit;
+	}
+
+	/**
+	 * Check the capability and nonce, store '1' or '0' (never autoloaded), queue "Saved."; returns where to go.
+	 */
+	public static function save_keep_data(): string {
+		$nonce = isset( $_POST['_wpnonce'] ) && is_string( $_POST['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ) ) : '';
+		if ( ! current_user_can( DocumentType::capability() ) || '' === $nonce || false === wp_verify_nonce( $nonce, self::KEEP_ACTION ) ) {
+			self::refuse_keep_data();
+		}
+		// Uninstall reads anything but '1' as off, so only an exact tick stores '1'.
+		$ticked = isset( $_POST['keep_data'] ) && is_string( $_POST['keep_data'] ) && '1' === wp_unslash( $_POST['keep_data'] );
+		update_option( self::KEEP_OPTION, $ticked ? '1' : '0', false );
+		$saved = array(
+			'type' => 'success',
+			'text' => __( 'Saved.', 'performant-document-library' ),
+		);
+		( new DocumentEditor() )->queue( array( $saved ), 'screen' );
+		return admin_url( 'upload.php?page=' . self::SLUG );
 	}
 }

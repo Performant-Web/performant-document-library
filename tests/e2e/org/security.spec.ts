@@ -8,9 +8,22 @@ import { setPluginStatus } from '../utils/main-flow';
 // refusals: anonymous, a subscriber with their own valid nonce, and the administrator with a missing
 // or wrong one. tests/e2e/fixtures/security-probe.php lists our hooks and routes, and gives a user's
 // own nonce for an action (`nonce_for`).
-const REST: string[] = [];
+const REST: string[] = [
+	'/performant-docs/v1',
+	'/performant-docs/v1/documents',
+	'/performant-docs/v1/status',
+];
 const AJAX: string[] = [];
-const ADMIN_POST: string[] = [];
+const ADMIN_POST: string[] = [
+	'admin_post_nopriv_perfdocs_bulk_add',
+	'admin_post_nopriv_perfdocs_keep_data',
+	'admin_post_nopriv_perfdocs_make_current',
+	'admin_post_nopriv_perfdocs_remove_version',
+	'admin_post_perfdocs_bulk_add',
+	'admin_post_perfdocs_keep_data',
+	'admin_post_perfdocs_make_current',
+	'admin_post_perfdocs_remove_version',
+];
 
 type Probe = { ajax: string[]; admin_post: string[]; rest: string[]; nonce: string };
 
