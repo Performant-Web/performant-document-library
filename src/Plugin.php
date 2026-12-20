@@ -30,6 +30,7 @@ final class Plugin {
 
 		Lifecycle::init();
 		DocumentType::init();
+		Documents::init();
 		if ( is_admin() ) {
 			Admin\Screen::init();
 		}
