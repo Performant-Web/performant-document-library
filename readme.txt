@@ -13,10 +13,19 @@ A document library for spec sheets and manuals: searchable, with versions, and o
 
 Performant Document Library is in development and not yet released.
 
+= Putting it on a page =
+
+Add the "Document Library" block, or write `[performant_document_library]`. Settings (block panel "Library", or shortcode attributes): `categories` and `types` (ids or slugs, separated by commas; empty: all), `columns` (`category,type,version,date,file`, in the order you write them), `per_page` (10 to 100, default 25), `orderby` (`title` or `date`), `search` and `filters` (`true` or `false`), `open_in_browser` (`true` or `false`).
+
+`[performant_document id="123"]` prints a link to one document, "Title (PDF, 1.2 MB)", or the words you give in `text="…"`. It prints nothing when the document isn't listed for the visitor.
+
+If you deactivate the plugin, the block prints nothing, a shortcode prints its own text, and a stable link shows the front page.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* New: the Document Library block and the shortcodes `[performant_document_library]` and `[performant_document]`; styles load only on a page that shows the library.
 * New: Media → Document Library screen with a status header.
 * New: the stable link: `?perfdocs_doc=<id>` serves a document's current version safely, counts downloads (not managers, bots or HEAD requests) and keeps earlier versions private.
 * New: the document edit screen: add a file and versions, make a version current, remove a superseded file.
