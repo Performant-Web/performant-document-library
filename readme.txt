@@ -17,3 +17,4 @@ Performant Document Library is in development and not yet released.
 
 = 0.1.0 =
 * In development.
+* New: Media → Document Library screen with a status header.
