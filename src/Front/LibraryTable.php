@@ -78,7 +78,7 @@ class LibraryTable {
 	 *
 	 * @param array<string, mixed> $row Row.
 	 */
-	private static function file( array $row ): string {
+	public static function file( array $row ): string {
 		$parts = array_filter(
 			array(
 				strtoupper( (string) $row['ext'] ),
