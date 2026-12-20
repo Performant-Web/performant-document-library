@@ -1,6 +1,7 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { testsCli } from './utils/debug-log';
 import { setPluginStatus } from './utils/main-flow';
+import { lab, labSet } from './utils/lab';
 
 // SPEC F5, the main flow: a page holding the block, JavaScript off (library.js is the next issue).
 test.use( { javaScriptEnabled: false, storageState: { cookies: [], origins: [] } } );
@@ -49,5 +50,51 @@ test.describe( 'Library on a page', () => {
 
 		const href = await page.locator( '.perfdocs-table tbody tr a' ).first().getAttribute( 'href' );
 		expect( ( await request.get( href as string ) ).status() ).toBe( 200 );
+	} );
+} );
+
+test.describe( 'Library with JavaScript', () => {
+	test.use( { javaScriptEnabled: true } );
+
+	let url = '';
+
+	test.beforeAll( async ( { requestUtils } ) => {
+		await setPluginStatus( requestUtils, 'active' );
+		testsCli( `wp eval-file ${ FIXTURES } small` );
+		testsCli( `wp eval 'require "${ FIXTURES }"; perfdocs_fixture_large( 30 );'` );
+		const page = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/pages',
+			data: { title: 'Library JS', status: 'publish', content: '<!-- wp:performant/document-library {"per_page":10} /-->' },
+		} );
+		url = page.link;
+	} );
+
+	test.afterAll( async () => {
+		lab( 'off' );
+		testsCli( `wp eval 'require "${ FIXTURES }"; perfdocs_fixture_clear();'` );
+	} );
+
+	test( 'filters and pages without a page load', async ( { page } ) => {
+		await page.goto( url );
+		await page.evaluate( () => {
+			( window as any ).perfdocsMarker = 1;
+		} );
+		await page.getByLabel( 'All categories' ).selectOption( { label: 'Pumps' } );
+		await expect( page ).toHaveURL( /dl_cat=/ );
+		await expect( page.locator( '.perfdocs-results' ) ).not.toHaveAttribute( 'aria-busy', 'true' );
+		await page.getByRole( 'link', { name: 'Next' } ).click();
+		await expect( page ).toHaveURL( /dl_page=2/ );
+		expect( await page.evaluate( () => ( window as any ).perfdocsMarker ) ).toBe( 1 );
+	} );
+
+	test( 'a refused REST request falls back to a page request', async ( { page } ) => {
+		lab( 'on' );
+		labSet( { rest_refuse_logged_out: true } );
+		await page.goto( url );
+		await page.getByLabel( 'Search documents' ).fill( 'ab-1234' );
+		await page.getByRole( 'button', { name: 'Search', exact: true } ).click();
+		await expect( page ).toHaveURL( /dl_s=ab-1234/ );
+		await expect( page.locator( '.perfdocs-table tbody tr' ) ).toHaveCount( 1 );
 	} );
 } );

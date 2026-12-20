@@ -1,0 +1,143 @@
+<?php
+/**
+ * The public REST route the library's script calls (SPEC §9, F4).
+ *
+ * @package Performant\DocumentLibrary
+ */
+
+namespace Performant\DocumentLibrary;
+
+use Performant\DocumentLibrary\Front\Library;
+use Performant\DocumentLibrary\Front\Query;
+use WP_Error;
+use WP_REST_Request;
+use WP_REST_Response;
+
+/**
+ * `GET performant-docs/v1/documents`: only reads, and returns what the page itself would show that visitor.
+ */
+class Rest {
+
+	const NAMESPACE = 'performant-docs/v1';
+
+	/**
+	 * Hook up registration.
+	 */
+	public static function init(): void {
+		add_action( 'rest_api_init', array( self::class, 'register' ) );
+	}
+
+	/**
+	 * Register the route.
+	 */
+	public static function register(): void {
+		register_rest_route(
+			self::NAMESPACE,
+			'/documents',
+			array(
+				'methods'             => 'GET',
+				'callback'            => array( self::class, 'documents' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+	}
+
+	/**
+	 * The route's URL.
+	 */
+	public static function url(): string {
+		return rest_url( self::NAMESPACE . '/documents' );
+	}
+
+	/**
+	 * Answer a listing request.
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function documents( WP_REST_Request $request ) {
+		$bad = self::refuse( (array) $request->get_query_params() );
+		if ( $bad ) {
+			$data = array(
+				'status' => 400,
+				'param'  => $bad,
+			);
+			return new WP_Error( 'perfdocs_bad_request', $bad . ' is not valid.', $data );
+		}
+		$params   = (array) $request->get_query_params();
+		$settings = Query::settings( $params );
+		$asked    = Query::request(
+			array(
+				'dl_s'    => $params['s'] ?? '',
+				'dl_cat'  => $params['cat'] ?? '',
+				'dl_type' => $params['type'] ?? '',
+				'dl_sort' => $params['sort'] ?? '',
+				'dl_page' => $params['page'] ?? '',
+			),
+			$settings
+		);
+		$result   = Query::run( $settings, $asked );
+		return new WP_REST_Response(
+			array(
+				'html'  => Library::results_html( $settings, $asked, $result ),
+				'total' => $result['total'],
+				'pages' => $result['pages'],
+			)
+		);
+	}
+
+	/**
+	 * The name of the first malformed parameter, or ''.
+	 *
+	 * @param array<string, mixed> $params Query parameters.
+	 */
+	private static function refuse( array $params ): string {
+		foreach ( $params as $name => $value ) {
+			if ( ! is_scalar( $value ) && ! in_array( $name, array( 'categories', 'types', 'columns' ), true ) ) {
+				return (string) $name;
+			}
+		}
+		$text  = static fn( string $key ): string => isset( $params[ $key ] ) && is_scalar( $params[ $key ] ) ? (string) $params[ $key ] : '';
+		$whole = static fn( string $value ): bool => 1 === preg_match( '/^[0-9]{1,9}$/', $value );
+		if ( mb_strlen( trim( $text( 's' ) ) ) > Query::SEARCH_MAX ) {
+			return 's';
+		}
+		if ( isset( $params['per_page'] ) && ( ! $whole( $text( 'per_page' ) ) || (int) $text( 'per_page' ) < 10 || (int) $text( 'per_page' ) > 100 ) ) {
+			return 'per_page';
+		}
+		if ( isset( $params['sort'] ) && ! in_array( $text( 'sort' ), Query::ORDERS, true ) ) {
+			return 'sort';
+		}
+		foreach ( array( 'cat', 'type', 'page' ) as $key ) {
+			if ( isset( $params[ $key ] ) && ( ! $whole( $text( $key ) ) || ( 'page' === $key && (int) $text( $key ) < 1 ) ) ) {
+				return $key;
+			}
+		}
+		return self::refuse_lists( $params, $text, $whole );
+	}
+
+	/**
+	 * Check the list parameters: columns by name, categories and types by id.
+	 *
+	 * @param array<string, mixed> $params Query parameters.
+	 * @param callable             $text   Reads a parameter as text.
+	 * @param callable             $whole  Whether a string is a whole number.
+	 */
+	private static function refuse_lists( array $params, callable $text, callable $whole ): string {
+		if ( isset( $params['columns'] ) ) {
+			foreach ( explode( ',', $text( 'columns' ) ) as $column ) {
+				if ( ! in_array( trim( $column ), Query::COLUMNS, true ) ) {
+					return 'columns';
+				}
+			}
+		}
+		foreach ( array( 'categories', 'types' ) as $key ) {
+			foreach ( isset( $params[ $key ] ) ? explode( ',', $text( $key ) ) : array() as $id ) {
+				if ( '' !== trim( $id ) && ! $whole( trim( $id ) ) ) {
+					return $key;
+				}
+			}
+		}
+		return '';
+	}
+}

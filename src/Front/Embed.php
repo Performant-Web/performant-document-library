@@ -18,6 +18,8 @@ class Embed {
 
 	const BLOCK = 'performant/document-library';
 
+	const SCRIPT = 'perfdocs-library';
+
 	const EDITOR_SCRIPT = 'perfdocs-block';
 
 	/**
@@ -136,6 +138,19 @@ class Embed {
 	 */
 	private static function library( array $raw ): string {
 		wp_enqueue_style( Library::style_handle() );
+		if ( ! wp_script_is( self::SCRIPT, 'registered' ) ) {
+			wp_register_script(
+				self::SCRIPT,
+				'' === plugins_url( 'assets/library.js', PERFDOCS_FILE ) ? false : plugins_url( 'assets/library.js', PERFDOCS_FILE ),
+				array(),
+				PERFDOCS_VERSION,
+				array(
+					'in_footer' => true,
+					'strategy'  => 'defer',
+				)
+			);
+		}
+		wp_enqueue_script( self::SCRIPT );
 		$settings = Query::settings( $raw );
 		// phpcs:ignore WordPress.Security.NonceVerification -- a public, read-only listing.
 		$get = wp_unslash( $_GET );
