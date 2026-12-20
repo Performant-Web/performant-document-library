@@ -129,6 +129,30 @@ class UploadTest extends WP_UnitTestCase {
 		$this->assertSame( 'upload_incomplete', $real->get_error_code() );
 	}
 
+	public function test_array_fields_from_a_crafted_request_are_incomplete_without_warnings() {
+		$warnings = array();
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- the test records warnings on purpose.
+		set_error_handler(
+			static function ( $number, $message ) use ( &$warnings ) {
+				$warnings[] = $message;
+				return true;
+			}
+		);
+		try {
+			$result = Upload::check_uploaded(
+				array(
+					'error'    => array( 0 ),
+					'tmp_name' => array( '/tmp/x' ),
+					'name'     => array( 'a.pdf' ),
+				)
+			);
+		} finally {
+			restore_error_handler();
+		}
+		$this->assertSame( 'upload_incomplete', $result->get_error_code() );
+		$this->assertSame( array(), $warnings );
+	}
+
 	public function test_a_file_over_the_limit_is_too_large() {
 		$path   = $this->fixture( 'AB-1234-datasheet.pdf' );
 		$limit  = static fn() => 1;

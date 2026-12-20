@@ -97,7 +97,8 @@ class DocumentEditor {
 		$added    = false;
 		if ( $from_box ) {
 			if ( isset( $_POST['perfdocs_description'] ) && is_string( $_POST['perfdocs_description'] ) ) {
-				$data['post_content'] = wp_unslash( $_POST['perfdocs_description'] );
+				// wp_insert_post() unslashes the result of this filter, so keep it slashed.
+				$data['post_content'] = wp_slash( wp_unslash( (string) $_POST['perfdocs_description'] ) );
 				$data                 = DocumentType::clean_description( $data );
 			}
 			$added = $this->add_file( $id, $data, $messages );
