@@ -125,13 +125,48 @@ class LibraryTest extends WP_UnitTestCase {
 		$html                   = $this->html( array(), array( 'dl_s' => 'zzzz' ) );
 		$this->assertStringContainsString( 'No documents match', $html );
 		$this->assertStringContainsString( '<form', $html );
-		$this->assertMatchesRegularExpression( '#<a href="[^"]*/docs/">Clear</a>#', $html );
+		$this->assertMatchesRegularExpression( '#<a href="[^"]*/docs/\?page_id=7">Clear</a>#', $html );
+		$this->assertStringNotContainsString( 'dl_s=', $html );
 		$this->assertStringContainsString( 'name="page_id" value="7"', $html );
 
 		$empty = self::factory()->term->create( array( 'taxonomy' => DocumentType::CATEGORY ) );
 		$html  = $this->html( array( 'categories' => (string) $empty ) );
 		$this->assertStringContainsString( 'No documents are available yet.', $html );
 		$this->assertStringNotContainsString( '<form', $html );
+	}
+
+	public function test_clear_keeps_page_on_plain_permalinks() {
+		perfdocs_fixture_small();
+		$_SERVER['REQUEST_URI'] = '/?page_id=7&dl_s=zzzz&dl_cat=3';
+		$html                   = $this->html(
+			array(),
+			array(
+				'dl_s'   => 'zzzz',
+				'dl_cat' => '3',
+			)
+		);
+		$this->assertStringContainsString( '<a href="' . esc_url( home_url( '/?page_id=7' ) ) . '">Clear</a>', $html );
+	}
+
+	public function test_clear_without_query_ends_at_page() {
+		perfdocs_fixture_small();
+		$_SERVER['REQUEST_URI'] = '/library/?dl_s=zzzz';
+		$html                   = $this->html( array(), array( 'dl_s' => 'zzzz' ) );
+		$this->assertMatchesRegularExpression( '#<a href="[^"]*/library/">Clear</a>#', $html );
+	}
+
+	public function test_labels_filter_removing_a_key_uses_default() {
+		perfdocs_fixture_small();
+		add_filter(
+			'perfdocs_labels',
+			static function ( $labels ) {
+				unset( $labels['col_file'], $labels['download_aria'] );
+				return $labels;
+			}
+		);
+		$html = $this->html( array( 'columns' => 'file' ) );
+		$this->assertStringContainsString( '<th scope="col">File</th>', $html );
+		$this->assertMatchesRegularExpression( '#aria-label="Download Pump installation manual#', $html );
 	}
 
 	public function test_escaping() {
