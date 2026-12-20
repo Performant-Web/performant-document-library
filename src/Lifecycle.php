@@ -262,6 +262,7 @@ class Lifecycle {
 			foreach ( is_array( $terms ) ? $terms : array() as $term_id ) {
 				wp_delete_term( (int) $term_id, $taxonomy );
 			}
+			delete_option( $taxonomy . '_children' ); // WordPress's cache of a hierarchical taxonomy's tree.
 		}
 		$wpdb->query( 'DROP TABLE IF EXISTS ' . Versions::table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- our own table name.
 		Store::remove_all();

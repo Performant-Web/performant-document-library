@@ -112,6 +112,8 @@ class UninstallTest extends WP_UnitTestCase {
 		$this->assertSame( array_fill_keys( self::OPTIONS, 0 ), $after['options'] );
 		$this->assertSame( 0, $after['notices'], 'no perfdocs_notice_ transient' );
 		$this->assertSame( 0, Jobs::next_run( 'cleanup' ) );
+		global $wpdb;
+		$this->assertSame( array(), $wpdb->get_col( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE '%perfdocs%'" ), 'no option with our prefix' );
 	}
 
 	public function test_uninstall_deletes_everything() {
