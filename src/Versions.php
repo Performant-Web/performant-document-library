@@ -176,6 +176,20 @@ class Versions {
 	}
 
 	/**
+	 * A kept (current or superseded) version of a document, by its number.
+	 *
+	 * @param int $doc_id Document ID.
+	 * @param int $number Version number.
+	 * @return object|null|WP_Error
+	 */
+	public static function kept_by_number( int $doc_id, int $number ) {
+		global $wpdb;
+		$table = self::table();
+		$rows  = self::rows( $wpdb->prepare( "SELECT * FROM {$table} WHERE doc_id = %d AND number = %d AND state IN ('current','superseded') LIMIT 1", $doc_id, $number ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return is_wp_error( $rows ) ? $rows : ( $rows[0] ?? null );
+	}
+
+	/**
 	 * The current version of each document, in one query, keyed by document ID.
 	 *
 	 * @param int[] $doc_ids Document IDs.
