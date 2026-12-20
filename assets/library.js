@@ -1,0 +1,107 @@
+/* Performant Document Library: the library's results without a page load (SPEC F4). Each container is independent. */
+( function () {
+	var KEYS = [ 'dl_s', 'dl_cat', 'dl_type', 'dl_sort', 'dl_page' ];
+
+	function init( box ) {
+		var form = box.querySelector( 'form' );
+		var region = box.querySelector( '.perfdocs-results' );
+		if ( ! form || ! region || ! box.dataset.rest ) {
+			return;
+		}
+		var settings = JSON.parse( box.dataset.settings || '{}' );
+
+		function values( link ) {
+			var out = {};
+			var source = link ? new URL( link.href, location.href ).searchParams : new FormData( form );
+			KEYS.forEach( function ( key ) {
+				var value = source.get( key );
+				if ( value ) {
+					out[ key ] = String( value );
+				}
+			} );
+			return out;
+		}
+
+		function local( dl ) {
+			var url = new URL( location.href );
+			KEYS.forEach( function ( key ) {
+				url.searchParams.delete( key );
+			} );
+			Object.keys( dl ).forEach( function ( key ) {
+				url.searchParams.set( key, dl[ key ] );
+			} );
+			return url;
+		}
+
+		function fallback( dl, link ) {
+			if ( link ) {
+				location.assign( local( dl ).href );
+			} else {
+				HTMLFormElement.prototype.submit.call( form );
+			}
+		}
+
+		function load( dl, link ) {
+			var url = new URL( box.dataset.rest, location.href );
+			Object.keys( settings ).forEach( function ( key ) {
+				url.searchParams.set( key, settings[ key ] );
+			} );
+			[ [ 'dl_s', 's' ], [ 'dl_cat', 'cat' ], [ 'dl_type', 'type' ], [ 'dl_sort', 'sort' ], [ 'dl_page', 'page' ] ].forEach( function ( pair ) {
+				if ( dl[ pair[ 0 ] ] ) {
+					url.searchParams.set( pair[ 1 ], dl[ pair[ 0 ] ] );
+				}
+			} );
+			var headers = box.dataset.nonce ? { 'X-WP-Nonce': box.dataset.nonce } : {};
+			region.setAttribute( 'aria-busy', 'true' );
+			region.textContent = region.dataset.loading || '';
+			fetch( url.href, { credentials: 'same-origin', headers: headers } )
+				.then( function ( response ) {
+					if ( response.status !== 200 ) {
+						throw new Error( 'status' );
+					}
+					return response.json();
+				} )
+				.then( function ( data ) {
+					if ( typeof data.html !== 'string' ) {
+						throw new Error( 'shape' );
+					}
+					region.innerHTML = data.html;
+					region.removeAttribute( 'aria-busy' );
+					history.replaceState( null, '', local( dl ) );
+				} )
+				.catch( function () {
+					fallback( dl, link );
+				} );
+		}
+
+		form.addEventListener( 'submit', function ( event ) {
+			event.preventDefault();
+			load( values( null ), null );
+		} );
+		form.addEventListener( 'change', function ( event ) {
+			if ( event.target.tagName === 'SELECT' ) {
+				load( values( null ), null );
+			}
+		} );
+		region.addEventListener( 'click', function ( event ) {
+			var link = event.target.closest ? event.target.closest( 'a' ) : null;
+			if ( ! link || link.closest( 'table' ) || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ) {
+				return;
+			}
+			event.preventDefault();
+			var dl = values( link );
+			if ( ! link.closest( '.perfdocs-pages' ) ) {
+				// "Clear": empty the form too.
+				form.reset();
+				Array.prototype.forEach.call( form.elements, function ( field ) {
+					if ( field.name === 'dl_s' || field.name === 'dl_cat' || field.name === 'dl_type' ) {
+						field.value = '';
+					}
+				} );
+			}
+			load( dl, link );
+		} );
+	}
+
+	Array.prototype.forEach.call( document.querySelectorAll( '[data-perfdocs-library]' ), init );
+}() );

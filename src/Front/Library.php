@@ -8,6 +8,7 @@
 namespace Performant\DocumentLibrary\Front;
 
 use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\Rest;
 use WP_Term;
 
 /**
@@ -34,7 +35,7 @@ class Library {
 		} else {
 			$inner = self::form( $settings, $request, $labels ) . self::region( $settings, $request, $result, $labels );
 		}
-		return '<div class="perfdocs-library" data-perfdocs-library>' . $inner . '</div>';
+		return '<div class="perfdocs-library" data-perfdocs-library' . self::data( $settings ) . '>' . $inner . '</div>';
 	}
 
 	/**
@@ -44,12 +45,41 @@ class Library {
 	 * @param array<string, mixed> $request  Query::request() output.
 	 */
 	public static function results( array $settings, array $request ): string {
+		return self::results_html( $settings, $request, Query::run( $settings, $request ) );
+	}
+
+	/**
+	 * The results region's content for a query already run.
+	 *
+	 * @param array<string, mixed> $settings Query::settings() output.
+	 * @param array<string, mixed> $request  Query::request() output.
+	 * @param array<string, mixed> $result   Query::run() output.
+	 */
+	public static function results_html( array $settings, array $request, array $result ): string {
 		$labels = self::labels();
-		$result = Query::run( $settings, $request );
 		if ( self::is_empty( $result, $request ) ) {
 			return '<p>' . esc_html( $labels['empty'] ) . '</p>';
 		}
 		return self::inner( $settings, $request, $result, $labels );
+	}
+
+	/**
+	 * What library.js needs on the container: the route, the settings and, for a logged-in visitor, the nonce.
+	 *
+	 * @param array<string, mixed> $settings Query::settings() output.
+	 */
+	private static function data( array $settings ): string {
+		$json = wp_json_encode(
+			array(
+				'categories'      => implode( ',', (array) $settings['categories'] ),
+				'types'           => implode( ',', (array) $settings['types'] ),
+				'columns'         => implode( ',', (array) $settings['columns'] ),
+				'per_page'        => (int) $settings['per_page'],
+				'open_in_browser' => $settings['open_in_browser'] ? 1 : 0,
+			)
+		);
+		$data = ' data-rest="' . esc_url( Rest::url() ) . '" data-settings="' . esc_attr( (string) $json ) . '"';
+		return is_user_logged_in() ? $data . ' data-nonce="' . esc_attr( wp_create_nonce( 'wp_rest' ) ) . '"' : $data;
 	}
 
 	/**

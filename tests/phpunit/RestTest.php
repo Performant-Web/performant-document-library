@@ -1,0 +1,113 @@
+<?php
+/**
+ * Covers Rest: the public GET /documents route (SPEC §9, F4).
+ *
+ * @package Performant\DocumentLibrary
+ */
+
+namespace Performant\DocumentLibrary\Tests;
+
+use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\Versions;
+use WP_REST_Request;
+use WP_UnitTestCase;
+
+require_once dirname( __DIR__ ) . '/fixtures/documents/load.php';
+
+/**
+ * The route.
+ */
+class RestTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		$GLOBALS['wpdb']->suppress_errors( true );
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$GLOBALS['wpdb']->query( 'DROP TABLE IF EXISTS ' . Versions::table() ); // phpcs:ignore WordPress.DB
+		Versions::create_table();
+		wp_set_current_user( 0 );
+	}
+
+	public function tear_down() {
+		perfdocs_fixture_clear();
+		$GLOBALS['wpdb']->query( 'DROP TABLE IF EXISTS ' . Versions::table() ); // phpcs:ignore WordPress.DB
+		parent::tear_down();
+	}
+
+	/**
+	 * Call the route.
+	 *
+	 * @param array<string, mixed> $params Query parameters.
+	 * @return \WP_REST_Response
+	 */
+	private function get( array $params = array() ) {
+		$request = new WP_REST_Request( 'GET', '/performant-docs/v1/documents' );
+		$request->set_query_params( $params );
+		return rest_do_request( $request );
+	}
+
+	public function test_logged_out_and_subscriber() {
+		perfdocs_fixture_small();
+		$response = $this->get();
+		$this->assertSame( 200, $response->get_status() );
+		$data = $response->get_data();
+		$this->assertSame( 8, $data['total'] );
+		$this->assertSame( 1, $data['pages'] );
+		$this->assertSame( 8, substr_count( $data['html'], '<tr' ) - 1 );
+		foreach ( array( 'Valve dealer sheet', 'Draft one', 'Draft two', 'Trashed one' ) as $hidden ) {
+			$this->assertStringNotContainsString( $hidden, $data['html'] );
+		}
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 9, $this->get()->get_data()['total'] );
+	}
+
+	public function test_filters() {
+		perfdocs_fixture_small();
+		$pumps = get_term_by( 'name', 'Pumps', DocumentType::CATEGORY );
+		$this->assertSame( 5, $this->get( array( 'cat' => (string) $pumps->term_id ) )->get_data()['total'] );
+		$this->assertSame( 1, $this->get( array( 's' => 'ab-1234' ) )->get_data()['total'] );
+		$this->assertSame( 8, $this->get( array( 'cat' => '999999' ) )->get_data()['total'] );
+	}
+
+	public function test_bad_requests() {
+		perfdocs_fixture_small();
+		$cases = array(
+			's'        => str_repeat( 'a', 101 ),
+			'per_page' => '5',
+			'sort'     => 'bogus',
+			'columns'  => 'title',
+			'cat'      => 'abc',
+		);
+		foreach ( $cases as $name => $value ) {
+			$response = $this->get( array( $name => $value ) );
+			$this->assertSame( 400, $response->get_status(), $name );
+			$this->assertSame( 'perfdocs_bad_request', $response->get_data()['code'] );
+			$this->assertSame( $name, $response->get_data()['data']['param'] );
+		}
+		$this->assertSame( 400, $this->get( array( 'per_page' => '101' ) )->get_status() );
+		$this->assertSame( 400, $this->get( array( 'categories' => 'pumps' ) )->get_status() );
+	}
+
+	public function test_budget_and_no_stored_names() {
+		perfdocs_fixture_large( 30 );
+		wp_cache_flush();
+		global $wpdb;
+		$before = $wpdb->num_queries;
+		$data   = $this->get( array( 'per_page' => '25' ) )->get_data();
+		$this->assertLessThanOrEqual( 10, $wpdb->num_queries - $before );
+		$this->assertSame( 25, substr_count( $data['html'], '<tr' ) - 1 );
+		$flat = wp_json_encode( $data );
+		$this->assertSame( 0, preg_match( '/[0-9a-f]{32}/', (string) $flat ) );
+	}
+
+	public function test_route_and_script() {
+		$routes = rest_get_server()->get_routes();
+		$route  = $routes['/performant-docs/v1/documents'];
+		$this->assertCount( 1, $route );
+		$this->assertSame( array( 'GET' => true ), $route[0]['methods'] );
+		$js = (string) file_get_contents( dirname( __DIR__, 2 ) . '/assets/library.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		$gz = gzencode( $js, 9 );
+		$this->assertLessThanOrEqual( 3072, strlen( (string) $gz ) );
+	}
+}
