@@ -1,0 +1,7 @@
+# Roadmap
+
+**Now: v0.1** (the free scope in SPEC §7, and every **v0.1** row of the parity table in SPEC §4). The planner fills this repo's queue with `ready` issues from SPEC.md; the developer takes the highest-priority, then oldest, pickable one (factory DECISIONS rows 90, 94 and 108).
+
+**Build order:** Milestone 1: `Lifecycle`, `DocumentType`, `Versions`, `Store`, `Upload`, `Documents`, the editor (F1), the stable link with `Counter` (F2), the document-library lab (§12), and a bare `Admin\Screen` with `Status`: the submenu, the status header's two red lines and its green and grey lines (so F1's empty state and §14's failures have a place), and the "All documents" and "Add document" buttons, which are the route to the editor. Milestone 2: the library on a page: `Front\Query`, `Front\Library`, `Front\Embed`, `Rest`'s public route, `assets/library.js` (F4, F5). Milestone 3: the rest of the screen: the header's two amber lines (F2's missing-files box is ticked here), the counts, "Most downloaded", "Add several at once", the folder check and the daily clean-up (F3, F6). Milestone 4: WP-CLI, Copy diagnostics, Site Health, the multisite suite (F6, §11). Open question §15.1 touches milestone 3 (the rule shown by the folder check); §15.2 touches milestone 1 (the large-file test of F2).
+
+**Next:** feedback from the first users, then the **later** rows of the parity table, then the Pro candidates in SPEC §7 (in the Pro repo, once v0.1 ships).
