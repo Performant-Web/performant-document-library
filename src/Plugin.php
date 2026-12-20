@@ -28,6 +28,7 @@ final class Plugin {
 		}
 		self::$booted = true;
 
+		Lifecycle::init();
 		DocumentType::init();
 
 		/**
