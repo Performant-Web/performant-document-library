@@ -18,4 +18,5 @@ Performant Document Library is in development and not yet released.
 = 0.1.0 =
 * In development.
 * New: Media → Document Library screen with a status header.
+* New: the stable link: `?perfdocs_doc=<id>` serves a document's current version safely, counts downloads (not managers, bots or HEAD requests) and keeps earlier versions private.
 * New: the document edit screen: add a file and versions, make a version current, remove a superseded file.

@@ -31,6 +31,7 @@ final class Plugin {
 		Lifecycle::init();
 		DocumentType::init();
 		Documents::init();
+		add_action( 'init', array( Front\Download::class, 'handle' ), 20 );
 		if ( is_admin() ) {
 			Admin\Screen::init();
 			( new Admin\DocumentEditor() )->register();
