@@ -80,6 +80,25 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( "can't be written", $header['text'] );
 	}
 
+	public function test_counts_are_the_screens_numbers() {
+		$this->doc( 'publish' );
+		$members = $this->doc( 'publish' );
+		update_post_meta( $members, DocumentType::META_ACCESS, 'members' );
+		$unset = $this->doc( 'publish' );
+		delete_post_meta( $unset, DocumentType::META_ACCESS );
+		foreach ( array( 'draft', 'pending', 'private', 'trash' ) as $status ) {
+			$this->doc( $status );
+		}
+		$this->assertSame(
+			array(
+				'published' => 3,
+				'drafts'    => 3,
+				'members'   => 2,
+			),
+			Status::counts()
+		);
+	}
+
 	public function test_only_a_draft_is_green_with_zeros() {
 		$this->doc( 'draft' );
 		$this->assertSame(

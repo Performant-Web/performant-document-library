@@ -30,6 +30,8 @@ class RestTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
+		delete_option( 'perfdocs_lab' );
+		perfdocs_lab_hooks( false );
 		perfdocs_fixture_clear();
 		$GLOBALS['wpdb']->query( 'DROP TABLE IF EXISTS ' . Versions::table() ); // phpcs:ignore WordPress.DB
 		parent::tear_down();
@@ -99,6 +101,65 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 25, substr_count( $data['html'], '<tr' ) - 1 );
 		$flat = wp_json_encode( $data );
 		$this->assertSame( 0, preg_match( '/[0-9a-f]{32}/', (string) $flat ) );
+	}
+
+	/**
+	 * Call the managers' status route.
+	 *
+	 * @return \WP_REST_Response
+	 */
+	private function status() {
+		return rest_do_request( new WP_REST_Request( 'GET', '/performant-docs/v1/status' ) );
+	}
+
+	public function test_status_refuses_logged_out_and_subscriber() {
+		wp_set_current_user( 0 );
+		$response = $this->status();
+		$this->assertSame( 401, $response->get_status() );
+		$this->assertSame( 'rest_forbidden', $response->get_data()['code'] );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( 403, $this->status()->get_status() );
+	}
+
+	public function test_status_answers_an_administrator() {
+		perfdocs_fixture_small();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$response = $this->status();
+		$this->assertSame( 200, $response->get_status() );
+		$data = $response->get_data();
+		$keys = array_keys( $data );
+		sort( $keys );
+		$this->assertSame( array( 'counts', 'downloads', 'header', 'missing', 'protection' ), $keys );
+		$this->assertSame(
+			array(
+				'published' => 9,
+				'drafts'    => 2,
+				'members'   => 1,
+			),
+			$data['counts']
+		);
+		$this->assertSame( Versions::total_downloads(), $data['downloads'] );
+		$this->assertSame(
+			array(
+				'state'   => 'unchecked',
+				'checked' => null,
+			),
+			$data['protection']
+		);
+		$this->assertSame( 0, $data['missing'] );
+		$this->assertSame( array(), $data['header']['links'] );
+		$this->assertSame( 0, preg_match( '/[0-9a-f]{32}/', (string) wp_json_encode( $data ) ) );
+	}
+
+	public function test_status_downloads_is_null_when_the_sum_fails() {
+		perfdocs_fixture_small();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		perfdocs_lab_hooks( true );
+		update_option( 'perfdocs_lab', array( 'fail_query' => 'SUM(downloads)' ), false );
+		$response = $this->status();
+		delete_option( 'perfdocs_lab' );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNull( $response->get_data()['downloads'] );
 	}
 
 	public function test_route_and_script() {

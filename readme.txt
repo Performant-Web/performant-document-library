@@ -28,6 +28,7 @@ If you deactivate the plugin, the block prints nothing, a shortcode prints its o
 * New: the Document Library block and the shortcodes `[performant_document_library]` and `[performant_document]`; styles load only on a page that shows the library.
 * New: the library filters, searches and pages without reloading the page (public route `GET performant-docs/v1/documents`); it falls back to a normal page request if the route is refused.
 * New: Media → Document Library screen with a status header.
+* New: `GET performant-docs/v1/status` for managers (401 when logged out, 403 without the capability): the status header, the document counts, the downloads, the folder check and the missing files.
 * New: the All documents list shows categories, document types, who can download, current version, file and total downloads.
 * New: the status header warns about a held clean-up, missing files and the document limit; the screen shows document counts and the ten most downloaded documents.
 * New: the stable link: `?perfdocs_doc=<id>` serves a document's current version safely, counts downloads (not managers, bots or HEAD requests) and keeps earlier versions private.
