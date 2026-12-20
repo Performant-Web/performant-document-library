@@ -1,0 +1,164 @@
+<?php
+/**
+ * Covers Versions: the versions table (SPEC §9 Data).
+ *
+ * @package Performant\DocumentLibrary
+ */
+
+namespace Performant\DocumentLibrary\Tests;
+
+use Performant\DocumentLibrary\Versions;
+use WP_UnitTestCase;
+
+/**
+ * Schema, ordering, numbering, counting and reads that never hide an error.
+ */
+class VersionsTest extends WP_UnitTestCase {
+
+	public function set_up() {
+		parent::set_up();
+		$GLOBALS['wpdb']->suppress_errors( true );
+		// The suite makes tables temporary, which SHOW TABLES cannot see.
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$this->drop();
+		$this->assertTrue( Versions::create_table() );
+	}
+
+	public function tear_down() {
+		remove_all_filters( 'query' );
+		$this->drop();
+		parent::tear_down();
+	}
+
+	private function drop() {
+		global $wpdb;
+		$wpdb->query( 'DROP TABLE IF EXISTS ' . Versions::table() ); // phpcs:ignore WordPress.DB
+	}
+
+	private function add( int $doc, int $number, string $state = 'current', array $extra = array() ) {
+		return Versions::insert(
+			array_merge(
+				array(
+					'doc_id'      => $doc,
+					'number'      => $number,
+					'state'       => $state,
+					'stored_name' => 'name-' . $doc . '-' . $number,
+				),
+				$extra
+			)
+		);
+	}
+
+	public function test_table_has_columns_and_indexes_and_create_is_idempotent() {
+		global $wpdb;
+		$this->assertTrue( Versions::create_table() );
+		$table   = Versions::table();
+		$columns = $wpdb->get_col( "SHOW COLUMNS FROM {$table}" ); // phpcs:ignore WordPress.DB
+		$this->assertSame(
+			array( 'id', 'doc_id', 'number', 'state', 'label', 'version_date', 'note', 'file_name', 'stored_name', 'ext', 'mime', 'size', 'sha256', 'downloads', 'created' ),
+			$columns
+		);
+		$keys = array_unique( $wpdb->get_col( "SHOW INDEX FROM {$table}", 2 ) ); // phpcs:ignore WordPress.DB
+		$this->assertEqualsCanonicalizing( array( 'PRIMARY', 'doc_number', 'doc_state', 'stored_name' ), $keys );
+		$unique = $wpdb->get_col( "SHOW INDEX FROM {$table} WHERE Key_name = 'doc_number'", 1 ); // phpcs:ignore WordPress.DB
+		$this->assertSame( array( '0', '0' ), $unique );
+		$this->assertTrue( Versions::exists() );
+	}
+
+	public function test_for_document_is_newest_first_and_duplicate_number_fails() {
+		foreach ( array( 1, 2, 3 ) as $n ) {
+			$this->assertIsInt( $this->add( 5, $n ) );
+		}
+		$numbers = array_map( 'intval', wp_list_pluck( Versions::for_document( 5 ), 'number' ) );
+		$this->assertSame( array( 3, 2, 1 ), $numbers );
+		$dup = $this->add( 5, 2 );
+		$this->assertWPError( $dup );
+		$this->assertSame( 'insert_failed', $dup->get_error_code() );
+	}
+
+	public function test_numbers_and_counts() {
+		$this->assertSame( 1, Versions::next_number( 9 ) );
+		$this->add( 9, 1, 'superseded' );
+		$this->add( 9, 2, 'current' );
+		$this->add( 9, 3, 'removed' );
+		$this->assertSame( 4, Versions::next_number( 9 ) );
+		$this->assertSame( 2, Versions::kept_count( 9 ) );
+		$this->assertSame( 2, (int) Versions::current( 9 )->number );
+	}
+
+	public function test_current_for_is_keyed_by_document() {
+		$this->add( 1, 1 );
+		$this->add( 2, 1 );
+		$this->add( 2, 2, 'superseded' );
+		$found = Versions::current_for( array( 1, 2, 3 ) );
+		$this->assertSame( array( 1, 2 ), array_keys( $found ) );
+		$this->assertSame( array(), Versions::current_for( array() ) );
+	}
+
+	public function test_count_download_is_one_query_on_one_row() {
+		global $wpdb;
+		$a      = $this->add( 4, 1 );
+		$b      = $this->add( 4, 2, 'removed' );
+		$before = $wpdb->num_queries;
+		$this->assertTrue( Versions::count_download( $a ) );
+		$this->assertSame( 1, $wpdb->num_queries - $before );
+		$this->assertSame( '1', (string) Versions::get( $a )->downloads );
+		$this->assertSame( '0', (string) Versions::get( $b )->downloads );
+		Versions::count_download( $b );
+		$this->assertSame( 2, Versions::document_total( 4 ) );
+		$this->assertSame( 2, Versions::total_downloads() );
+	}
+
+	public function test_state_meta_and_delete() {
+		$id = $this->add( 6, 1 );
+		$this->assertTrue( Versions::set_state( $id, 'removed', true ) );
+		$row = Versions::get( $id );
+		$this->assertSame( 'removed', $row->state );
+		$this->assertSame( '', $row->stored_name );
+		$this->assertWPError( Versions::set_state( $id, 'bogus' ) );
+		$this->assertTrue( Versions::update_meta( $id, str_repeat( 'é', 60 ), '2026-01-02', str_repeat( 'n', 300 ) ) );
+		$row = Versions::get( $id );
+		$this->assertSame( str_repeat( 'é', 40 ), $row->label );
+		$this->assertSame( 200, strlen( $row->note ) );
+		$this->assertTrue( Versions::delete_for_document( 6 ) );
+		$this->assertNull( Versions::get( $id ) );
+	}
+
+	public function test_insert_cuts_long_label() {
+		$id = $this->add( 7, 1, 'current', array( 'label' => str_repeat( 'x', 60 ) ) );
+		$this->assertSame( str_repeat( 'x', 40 ), Versions::get( $id )->label );
+	}
+
+	private function assert_all_reads_fail() {
+		foreach ( array(
+			Versions::for_document( 1 ),
+			Versions::get( 1 ),
+			Versions::current( 1 ),
+			Versions::current_for( array( 1 ) ),
+			Versions::next_number( 1 ),
+			Versions::kept_count( 1 ),
+			Versions::document_total( 1 ),
+			Versions::total_downloads(),
+		) as $result ) {
+			$this->assertWPError( $result );
+			$this->assertSame( 'read_failed', $result->get_error_code() );
+			$this->assertSame( 'read_failed', $result->get_error_message() );
+		}
+	}
+
+	public function test_reads_fail_loudly_when_the_table_is_gone() {
+		$this->drop();
+		$this->assert_all_reads_fail();
+	}
+
+	public function test_reads_fail_loudly_when_the_select_breaks() {
+		add_filter(
+			'query',
+			static function ( $sql ) {
+				return 0 === strpos( ltrim( $sql ), 'SELECT' ) ? 'SELECT broken FROM nowhere_perfdocs' : $sql;
+			}
+		);
+		$this->assert_all_reads_fail();
+	}
+}
