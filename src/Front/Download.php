@@ -229,7 +229,7 @@ class Download {
 				ob_end_clean();
 			}
 		}
-		@ini_set( 'zlib.output_compression', 'Off' ); // phpcs:ignore WordPress.PHP.IniSet.Risky, WordPress.PHP.NoSilencedErrors.Discouraged -- a file must reach the visitor byte for byte; a host may refuse.
+		// No ini_set( 'zlib.output_compression' ): the WordPress.org rules forbid it (SPEC §15.2 records this).
 		if ( function_exists( 'set_time_limit' ) && false === strpos( (string) ini_get( 'disable_functions' ), 'set_time_limit' ) ) {
 			set_time_limit( 0 );
 		}
