@@ -57,7 +57,7 @@ No. Files are stored under random names outside the Media Library, and they are 
 
 = Does replacing a file break my links? =
 
-No. The link `/?perfdocs_doc=<id>` stays the same and serves the current version, with every permalink setting. Earlier versions stay private.
+No. The link `/?perfdocs_doc=<id>` stays the same and serves the current version, with every permalink setting. Earlier versions are kept, and you can make one current again from the document's edit screen.
 
 = What does it store about visitors? =
 
@@ -77,7 +77,7 @@ The message is shown with the file. Its fix:
 * "This file is identical to the current version." Upload a different file.
 * "The version could not be saved (<reason>)." Try again. The reason is store_not_writable, move_failed or insert_failed; if it keeps happening, ask your host to check the documents folder and the database.
 
-= External services =
+== External services ==
 
 This plugin connects to no outside service and sends nothing to us or anyone else. The one request it makes is to your own site, when you press Check now under Folder protection on Media → Document Library (or run `wp performant-docs protection`), to see whether your web server hands over a file from the documents folder.
 
