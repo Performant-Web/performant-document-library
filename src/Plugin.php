@@ -36,7 +36,7 @@ final class Plugin {
 		Rest::init();
 		add_action( 'init', array( Front\Download::class, 'handle' ), 20 );
 		if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( '\WP_CLI' ) ) {
-			\WP_CLI::add_command( 'performant-docs', Cli::class );
+			Cli::register();
 		}
 		if ( is_admin() ) {
 			Admin\Screen::init();

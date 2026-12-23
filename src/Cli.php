@@ -18,6 +18,19 @@ class Cli {
 	const CHUNK = 500;
 
 	/**
+	 * Adds the five SPEC F6 commands. WP-CLI makes a subcommand of every public method of a class it is
+	 * given, so the class isn't passed: each command gets its own method, and run_*() stay out of the list.
+	 */
+	public static function register(): void {
+		$cli = new self();
+		\WP_CLI::add_command( 'performant-docs list', array( $cli, 'list_' ) );
+		\WP_CLI::add_command( 'performant-docs add', array( $cli, 'add' ) );
+		\WP_CLI::add_command( 'performant-docs add-version', array( $cli, 'add_version' ) );
+		\WP_CLI::add_command( 'performant-docs verify', array( $cli, 'verify' ) );
+		\WP_CLI::add_command( 'performant-docs protection', array( $cli, 'protection' ) );
+	}
+
+	/**
 	 * Lists every document that is not trashed.
 	 *
 	 * [--status=<status>]
