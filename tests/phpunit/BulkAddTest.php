@@ -160,6 +160,26 @@ class BulkAddTest extends WP_UnitTestCase {
 		$this->assertSame( $before, _get_cron_array() );
 	}
 
+	public function test_the_form_lists_each_term_with_children_nested() {
+		$make  = static fn( string $taxonomy, string $name, int $up = 0 ) => self::factory()->term->create(
+			array(
+				'taxonomy' => $taxonomy,
+				'name'     => $name,
+				'parent'   => $up,
+			)
+		);
+		$pumps = $make( DocumentType::CATEGORY, 'Pumps form' );
+		$make( DocumentType::CATEGORY, 'Series A form', $pumps );
+		$make( DocumentType::TYPE, 'Manual form' );
+		$make( DocumentType::TYPE, 'Spec sheet form' );
+		ob_start();
+		BulkAdd::render_form();
+		$html = ob_get_clean();
+		$this->assertSame( (int) wp_count_terms( array( 'taxonomy' => DocumentType::CATEGORY ) ), substr_count( $html, 'name="tax_input[perfdocs_category][]"' ) );
+		$this->assertSame( (int) wp_count_terms( array( 'taxonomy' => DocumentType::TYPE ) ), substr_count( $html, 'name="tax_input[perfdocs_type][]"' ) );
+		$this->assertMatchesRegularExpression( '/Pumps form.*<ul class=\'children\'>.*Series A form/s', $html );
+	}
+
 	public function test_publish_ticked_publishes_with_a_current_version() {
 		$_POST = array(
 			'perfdocs_publish' => '1',
