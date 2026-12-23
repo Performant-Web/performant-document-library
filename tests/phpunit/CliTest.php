@@ -11,10 +11,16 @@ namespace Performant\DocumentLibrary\Tests;
 
 use Performant\DocumentLibrary\Cli;
 use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\Status;
+use Performant\DocumentLibrary\Store;
 use Performant\DocumentLibrary\Versions;
 use WP_UnitTestCase;
 
 require_once dirname( __DIR__ ) . '/fixtures/documents/load.php';
+if ( ! defined( 'PERFDOCS_LAB_MANUAL' ) ) {
+	define( 'PERFDOCS_LAB_MANUAL', true );
+}
+require_once dirname( __DIR__ ) . '/e2e/fixtures/document-library-lab.php';
 
 /**
  * WP-CLI isn't loaded under PHPUnit; the adapter only prints what these return.
@@ -244,5 +250,148 @@ class CliTest extends WP_UnitTestCase {
 			$this->assertStringNotContainsString( (string) $name, (string) $output );
 			$this->assertStringNotContainsString( $hex, (string) preg_replace( '/[^0-9a-f]/i', '', (string) $output ) );
 		}
+	}
+
+	/**
+	 * The kept version rows, by id.
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	private function kept(): array {
+		return array_map( static fn( $row ) => (array) $row, (array) Versions::kept_after( 0, 500 ) );
+	}
+
+	public function test_verify_passes_on_the_untouched_fixture() {
+		perfdocs_fixture_small();
+		$result = $this->cli->run_verify( array(), array() );
+		$this->assertSame( 0, $result['code'] );
+		$this->assertSame( array(), $result['items'] );
+		$this->assertStringContainsString( 'kept files checked, 0 missing, 0 changed.', $result['lines'][0] );
+	}
+
+	public function test_verify_reports_missing_and_changed_and_lists_only_missing() {
+		perfdocs_fixture_small();
+		$kept = $this->kept();
+		unlink( (string) Store::path( (string) $kept[0]['stored_name'] ) );
+		file_put_contents( (string) Store::path( (string) $kept[1]['stored_name'] ), 'other bytes' );
+		$result = $this->cli->run_verify( array(), array() );
+		$this->assertSame( 1, $result['code'] );
+		$this->assertCount( 2, $result['items'] );
+		$this->assertSame(
+			array(
+				'id'       => (int) $kept[0]['id'],
+				'document' => (int) $kept[0]['doc_id'],
+				'number'   => (int) $kept[0]['number'],
+				'problem'  => 'missing',
+			),
+			$result['items'][0]
+		);
+		$this->assertSame( 'changed', $result['items'][1]['problem'] );
+		$this->assertSame( array( (int) $kept[0]['id'] ), Status::missing() );
+		$this->assertStringContainsString( '1 missing, 1 changed.', $result['lines'][0] );
+	}
+
+	public function test_verify_keeps_the_fifty_lowest_missing_ids() {
+		perfdocs_fixture_large( 30 );
+		$kept = $this->kept();
+		$this->assertCount( 90, $kept );
+		foreach ( array_slice( $kept, 0, 60 ) as $row ) {
+			unlink( (string) Store::path( (string) $row['stored_name'] ) );
+		}
+		$result = $this->cli->run_verify( array(), array() );
+		$this->assertSame( 1, $result['code'] );
+		$this->assertCount( 60, $result['items'] );
+		$this->assertSame( array_map( 'intval', array_column( array_slice( $kept, 0, 50 ), 'id' ) ), Status::missing() );
+	}
+
+	public function test_verify_on_a_failed_read_leaves_the_list_alone() {
+		perfdocs_fixture_small();
+		Status::replace_missing( array( 7, 8 ) );
+		perfdocs_lab_hooks( true );
+		update_option( 'perfdocs_lab', array( 'fail_query' => "state IN ('current','superseded')" ), false );
+		$result = $this->cli->run_verify( array(), array() );
+		delete_option( 'perfdocs_lab' );
+		perfdocs_lab_hooks( false );
+		$this->assertSame( 1, $result['code'] );
+		$this->assertSame( "The plugin's table can't be read.", $result['lines'][0] );
+		$this->assertSame( array( 7, 8 ), Status::missing() );
+	}
+
+	public function test_verify_refuses_an_unknown_format() {
+		$this->assertSame( 2, $this->cli->run_verify( array(), array( 'format' => 'xml' ) )['code'] );
+	}
+
+	public function test_verify_output_holds_no_stored_name_or_file_name() {
+		perfdocs_fixture_small();
+		$kept = $this->kept();
+		unlink( (string) Store::path( (string) $kept[0]['stored_name'] ) );
+		$result = $this->cli->run_verify( array(), array() );
+		$text   = wp_json_encode( $result );
+		foreach ( $kept as $row ) {
+			$this->assertStringNotContainsString( (string) $row['stored_name'], (string) $text );
+			$this->assertStringNotContainsString( (string) $row['file_name'], (string) $text );
+		}
+		$this->assertSame( 0, preg_match( '/[0-9a-f]{32}/', (string) $text ) );
+	}
+
+	/**
+	 * The URLs the folder check asked.
+	 *
+	 * @var array<int,string>
+	 */
+	private array $requests = array();
+
+	/**
+	 * Answer the folder check's request, replacing any earlier answer.
+	 *
+	 * @param callable $answer Gets the URL, returns what the request gets.
+	 */
+	private function answer_requests( callable $answer ): void {
+		$this->requests = array();
+		remove_all_filters( 'pre_http_request' );
+		add_filter(
+			'pre_http_request',
+			function ( $pre, $args, $url ) use ( $answer ) {
+				unset( $pre, $args );
+				$this->requests[] = $url;
+				return $answer( $url );
+			},
+			10,
+			3
+		);
+	}
+
+	private function reply( int $code, ?string $body ): callable {
+		return static fn( string $url ) => array(
+			'response' => array(
+				'code'    => $code,
+				'message' => '',
+			),
+			'body'     => $body ?? (string) file_get_contents( Store::dir() . '/' . basename( $url ) ),
+			'headers'  => array(),
+			'cookies'  => array(),
+		);
+	}
+
+	public function test_protection_blocked_open_and_unknown() {
+		$this->answer_requests( $this->reply( 403, 'no' ) );
+		$result = $this->cli->run_protection( array(), array() );
+		$this->assertSame( 0, $result['code'] );
+		$this->assertSame( 'blocked', end( $result['lines'] ) );
+		$this->assertCount( 1, $this->requests );
+
+		$this->answer_requests( $this->reply( 200, null ) );
+		$result = $this->cli->run_protection( array(), array() );
+		$this->assertSame( 0, $result['code'] );
+		$this->assertSame( 'open', end( $result['lines'] ) );
+		$this->assertCount( 1, $this->requests );
+
+		$this->answer_requests( static fn() => new \WP_Error( 'http_request_failed', 'Operation timed out' ) );
+		$result = $this->cli->run_protection( array(), array() );
+		$this->assertSame( 1, $result['code'] );
+		$this->assertSame( 'unknown', end( $result['lines'] ) );
+		$this->assertStringContainsString( 'http_request_failed: Operation timed out', $result['lines'][0] );
+		$this->assertCount( 1, $this->requests );
+		remove_all_filters( 'pre_http_request' );
 	}
 }
