@@ -40,6 +40,7 @@ final class Plugin {
 		}
 		if ( is_admin() ) {
 			Admin\Screen::init();
+			add_filter( 'debug_information', array( DiagnosticFields::class, 'site_health' ) );
 			( new Admin\DocumentEditor() )->register();
 			( new Admin\BulkAdd() )->register();
 		}
