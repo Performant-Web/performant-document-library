@@ -7,6 +7,7 @@
 
 namespace Performant\DocumentLibrary\Admin;
 
+use Performant\DocumentLibrary\Core;
 use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Lifecycle;
 use Performant\DocumentLibrary\ProtectionCheck;
@@ -71,7 +72,11 @@ class Screen {
 	public static function render(): void {
 		$uid = get_current_user_id();
 		// One read for the options this screen reads, so later reads cost no query (SPEC §10).
-		wp_prime_option_caches( array( 'perfdocs_state', 'perfdocs_events', 'perfdocs_keep_data', '_transient_perfdocs_notice_' . $uid, '_transient_timeout_perfdocs_notice_' . $uid ) );
+		wp_prime_option_caches( array( 'perfdocs_state', 'perfdocs_events', 'perfdocs_keep_data', '_transient_perfdocs_notice_' . $uid, '_transient_timeout_perfdocs_notice_' . $uid, 'stylesheet_root' ) );
+		if ( is_multisite() ) {
+			// The network settings Copy diagnostics and the upload limit read, in one query.
+			wp_prime_site_option_caches( array( 'fileupload_maxk', 'upload_space_check_disabled', 'active_sitewide_plugins', '_site_transient_theme_roots', '_site_transient_timeout_theme_roots' ) );
+		}
 		self::prepare();
 		echo '<div class="wrap"><h1>' . esc_html__( 'Document Library', 'performant-document-library' ) . '</h1>';
 		Status::render_header();
@@ -238,6 +243,7 @@ class Screen {
 		echo '<p class="description">' . esc_html__( 'When this is off, deleting the plugin deletes every document and every uploaded file.', 'performant-document-library' ) . '</p>';
 		submit_button( __( 'Save', 'performant-document-library' ), 'secondary' );
 		echo '</form>';
+		Core\Diagnostics::render( Core\Diagnostics::text( Status::diagnostics() ) );
 	}
 
 	/**

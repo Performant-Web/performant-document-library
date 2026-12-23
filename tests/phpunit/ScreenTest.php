@@ -121,12 +121,23 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'When this is off, deleting the plugin deletes every document and every uploaded file.', $absent );
 		$this->assertStringContainsString( 'name="keep_data"', $absent );
 		$this->assertStringContainsString( 'action="' . admin_url( 'admin-post.php' ) . '"', $absent );
-		$this->assertStringNotContainsString( 'checked', $absent );
+		$this->assertStringNotContainsString( "checked='checked'", $absent );
 
 		update_option( 'perfdocs_keep_data', '1', false );
-		$this->assertStringContainsString( 'checked', $foot() );
+		$this->assertStringContainsString( "checked='checked'", $foot() );
 
 		update_option( 'perfdocs_keep_data', '0', false );
-		$this->assertStringNotContainsString( 'checked', $foot() );
+		$this->assertStringNotContainsString( "checked='checked'", $foot() );
+	}
+
+	public function test_the_screen_prints_the_diagnostics_textarea_and_copy_button() {
+		ob_start();
+		Screen::render();
+		$html = (string) ob_get_clean();
+		$text = \Performant\DocumentLibrary\Core\Diagnostics::text( \Performant\DocumentLibrary\Status::diagnostics() );
+		$this->assertStringContainsString( '<h2>Copy diagnostics</h2>', $html );
+		$this->assertStringContainsString( 'for="perfdocs-diagnostics"', $html );
+		$this->assertStringContainsString( '>' . esc_textarea( $text ) . '</textarea>', $html );
+		$this->assertStringContainsString( '>Copy</button>', $html );
 	}
 }

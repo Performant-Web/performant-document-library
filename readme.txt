@@ -23,6 +23,10 @@ If you deactivate the plugin, the block prints nothing, a shortcode prints its o
 
 == Frequently Asked Questions ==
 
+= How do I get help? =
+
+Open Media → Document Library, press Copy under Copy diagnostics, and paste the block into your support request. It holds versions and counts, never your documents' titles or files. The same lines are in Tools → Site Health → Info.
+
 = What does deleting the plugin remove? =
 
 Every document, version and file, its categories and document types, and its settings, unless "Keep documents and files when the plugin is deleted" is ticked on Media → Document Library. The files are in `wp-content/uploads/performant-document-library/` (on multisite, in each site's own uploads folder), so anything a cut-short uninstall left there can be removed by hand.
@@ -57,6 +61,7 @@ Each command ends with 0 when everything worked, 1 when something was refused (t
 * New: WP-CLI commands `wp performant-docs list`, `add` and `add-version`.
 * New: deleting the plugin deletes the library on each site (documents, versions, files and the whole documents folder, categories, document types, settings and the scheduled job), unless that site keeps its data; if the setting can't be read, nothing is deleted.
 * New: Folder protection on Media → Document Library: "Check now" tests, once and from the site to itself, whether the web server would hand over a file of the documents folder, and shows the rule to add when it would.
+* New: Copy diagnostics on Media → Document Library and in Site Health → Info: versions, counts, the folder's state and the last events, with no titles or file names.
 * Fix: a backslash in a document's description is kept as typed (it was lost on save).
 * Fix: the library's Clear link keeps the page's own address (on plain permalinks it went to the front page), and removing a label with the `perfdocs_labels` filter no longer causes a PHP notice.
 * Fix: a crafted upload form whose fields are arrays is refused as "didn't finish", without a PHP warning.

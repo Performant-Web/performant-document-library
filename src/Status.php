@@ -270,6 +270,15 @@ class Status {
 	}
 
 	/**
+	 * The fields of Copy diagnostics and Site Health → Info, in order (SPEC F6, CORE C8).
+	 *
+	 * @return array<string, string>
+	 */
+	public static function diagnostics(): array {
+		return DiagnosticFields::all();
+	}
+
+	/**
 	 * Print the header, inside our screen only.
 	 */
 	public static function render_header(): void {
