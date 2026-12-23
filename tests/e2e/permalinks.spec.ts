@@ -1,6 +1,6 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { setPluginStatus } from './utils/main-flow';
-import { fixtureDocs, getPermalinks, loadSmallFixture, setPermalinks } from './utils/fixture';
+import { clearSmallFixture, fixtureDocs, getPermalinks, loadSmallFixture, setPermalinks } from './utils/fixture';
 
 // SPEC F2, pain P4: the link keeps working when the permalink setting changes.
 test.describe( 'The stable link and permalinks', () => {
@@ -12,7 +12,10 @@ test.describe( 'The stable link and permalinks', () => {
 		found = getPermalinks();
 	} );
 
-	test.afterAll( () => setPermalinks( found ) );
+	test.afterAll( () => {
+		setPermalinks( found );
+		clearSmallFixture();
+	} );
 
 	test( 'answers 200 under pretty and plain permalinks', async ( { request } ) => {
 		const doc = fixtureDocs().find( ( d ) => 'publish' === d.status && 'public' === d.access )!;

@@ -5,7 +5,7 @@ import { wpCli } from './utils/debug-log';
 import { lab, labStoredNames, recordResponses, type RecordedResponse } from './utils/lab';
 import { setPluginStatus } from './utils/main-flow';
 import { submitLoginForm } from './utils/login';
-import { fixtureDocs, getPermalinks, loadSmallFixture, makeSubscriber, removeSubscriber, setPermalinks, SUBSCRIBER, type FixtureDoc } from './utils/fixture';
+import { clearSmallFixture, fixtureDocs, getPermalinks, loadSmallFixture, makeSubscriber, removeSubscriber, setPermalinks, SUBSCRIBER, type FixtureDoc } from './utils/fixture';
 
 // SPEC Must never 1 and §12: no response of ours shows a stored file's own address. The surfaces that exist
 // today are listed here; each later issue that adds one named in Must never 1 (the library page, both REST
@@ -96,6 +96,7 @@ test.describe( 'Leak test: no stored name in any response (Must never 1)', () =>
 		lab( 'off' );
 		removeSubscriber();
 		setPermalinks( permalinks );
+		clearSmallFixture();
 	} );
 
 	test( 'a stored file answers 403 when requested directly', async ( { baseURL } ) => {
