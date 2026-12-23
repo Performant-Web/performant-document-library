@@ -13,6 +13,8 @@ A document library for spec sheets and manuals: searchable, with versions, and o
 
 Performant Document Library is in development and not yet released.
 
+It is a library for spec sheets, manuals and datasheets. Each document has one link that always serves its current version, earlier versions are kept, and a document can be limited to "Logged-in users only". Nothing about a visitor is stored.
+
 = Putting it on a page =
 
 Add the "Document Library" block, or write `[performant_document_library]`. Settings (block panel "Library", or shortcode attributes): `categories` and `types` (ids or slugs, separated by commas; empty: all), `columns` (`category,type,version,date,file`, in the order you write them), `per_page` (10 to 100, default 25), `orderby` (`title` or `date`), `search` and `filters` (`true` or `false`), `open_in_browser` (`true` or `false`).
@@ -20,6 +22,12 @@ Add the "Document Library" block, or write `[performant_document_library]`. Sett
 `[performant_document id="123"]` prints a link to one document, "Title (PDF, 1.2 MB)", or the words you give in `text="…"`. It prints nothing when the document isn't listed for the visitor.
 
 If you deactivate the plugin, the block prints nothing, a shortcode prints its own text, and a stable link shows the front page.
+
+== Installation ==
+
+1. Install and activate the plugin.
+2. Open Media → Document Library and press "Add document" (or "Add several at once").
+3. Put the "Document Library" block, or `[performant_document_library]`, on a page.
 
 == Frequently Asked Questions ==
 
@@ -43,10 +51,41 @@ Yes, with WP-CLI. Whoever runs it is treated as the site's owner.
 
 Each command ends with 0 when everything worked, 1 when something was refused (the rest is still done) and 2 when nothing was done because the command was wrong.
 
+= Can someone download a file by guessing its address? =
+
+No. Files are stored under random names outside the Media Library, and they are only served through each document's own link, which checks the document's status and "Who can download" on every request. The store's folder also holds a rule that tells Apache and LiteSpeed to refuse direct requests. NGINX does not read that rule; there, press Check now under Folder protection on Media → Document Library to see the rule to add.
+
+= Does replacing a file break my links? =
+
+No. The link `/?perfdocs_doc=<id>` stays the same and serves the current version, with every permalink setting. Earlier versions stay private.
+
+= What does it store about visitors? =
+
+Nothing but a count per version. A download adds 1 to a number. No IP address, user agent, user id, referrer or email address is stored; no cookie is set; whether a visitor is logged in is read from WordPress's own login, and nothing is written.
+
+= Why was my file refused? =
+
+The message is shown with the file. Its fix:
+
+* "The file is larger than this site allows (<limit>)." Ask your host to raise `upload_max_filesize` and `post_max_size`.
+* "The upload didn't finish. Try again." Try again.
+* "The file is empty." Choose a file that has content.
+* "This file type isn't allowed: .<extension>" Upload a file of an allowed type, such as PDF.
+* "The file's content doesn't match its name (.<extension>)." Check that the file is what its name says, or rename it to match.
+* "This document keeps 20 files at most. Remove an older version's file first." Press "Remove file" on a superseded version.
+* "This document has had 200 versions. Create a new document." Create a new document.
+* "This file is identical to the current version." Upload a different file.
+* "The version could not be saved (<reason>)." Try again. The reason is store_not_writable, move_failed or insert_failed; if it keeps happening, ask your host to check the documents folder and the database.
+
+= External services =
+
+This plugin connects to no outside service and sends nothing to us or anyone else. The one request it makes is to your own site, when you press Check now under Folder protection on Media → Document Library (or run `wp performant-docs protection`), to see whether your web server hands over a file from the documents folder.
+
 == Changelog ==
 
 = 0.1.0 =
 * In development.
+* New: readme sections for installation, common questions and external services.
 * New: the Document Library block and the shortcodes `[performant_document_library]` and `[performant_document]`; styles load only on a page that shows the library.
 * New: the library filters, searches and pages without reloading the page (public route `GET performant-docs/v1/documents`); it falls back to a normal page request if the route is refused.
 * New: Media → Document Library screen with a status header.
