@@ -145,6 +145,38 @@ class Store {
 	}
 
 	/**
+	 * Up to $limit names, ascending, after $after, that the clean-up may delete when no row names them:
+	 * our two name patterns, a regular file (not a link), readable age, more than a day old.
+	 *
+	 * @param string $after Cursor: the last name examined ('' to start).
+	 * @param int    $limit How many at most.
+	 * @return string[]
+	 */
+	public static function candidates( string $after, int $limit ): array {
+		$dir = self::dir();
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- an unreadable folder lists nothing.
+		$all = is_dir( $dir ) ? @scandir( $dir ) : false;
+		if ( ! is_array( $all ) ) {
+			return array();
+		}
+		$found = array();
+		foreach ( $all as $name ) {
+			if ( strcmp( $name, $after ) <= 0 || ! self::is_valid_name( $name ) ) {
+				continue;
+			}
+			$path = $dir . '/' . $name;
+			$time = ! is_link( $path ) && is_file( $path ) ? @filemtime( $path ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			if ( false !== $time && time() - $time > DAY_IN_SECONDS ) {
+				$found[] = $name;
+				if ( count( $found ) >= $limit ) {
+					break;
+				}
+			}
+		}
+		return $found;
+	}
+
+	/**
 	 * Remove the folder and everything in it, other people's files included (SPEC §14); true when it is gone.
 	 */
 	public static function remove_all(): bool {

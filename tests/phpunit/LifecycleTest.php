@@ -54,6 +54,13 @@ class LifecycleTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'perfdocs_state', $autoload );
 	}
 
+	public function test_activation_schedules_the_cleanup_and_deactivation_removes_it() {
+		Lifecycle::activate();
+		$this->assertNotFalse( wp_next_scheduled( 'perfdocs_job_cleanup' ) );
+		Lifecycle::deactivate();
+		$this->assertFalse( wp_next_scheduled( 'perfdocs_job_cleanup' ) );
+	}
+
 	public function test_second_activation_changes_nothing() {
 		Lifecycle::activate();
 		$htaccess = md5_file( Store::dir() . '/.htaccess' );
@@ -116,6 +123,7 @@ class LifecycleTest extends WP_UnitTestCase {
 		switch_to_blog( $id );
 		$this->assertTrue( Versions::exists() );
 		$this->assertFileExists( Store::dir() . '/.htaccess' );
+		$this->assertNotFalse( wp_next_scheduled( 'perfdocs_job_cleanup' ) );
 		$table = Versions::table();
 		$dir   = Store::dir();
 		restore_current_blog();

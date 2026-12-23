@@ -470,4 +470,46 @@ class Versions {
 		}
 		return true;
 	}
+
+	/**
+	 * The first document that has its date set but no current version row, or 0 when every one has one.
+	 * Such a document means the table can't be trusted to name every file (SPEC F6).
+	 *
+	 * @return int|WP_Error
+	 */
+	public static function untrusted_document() {
+		global $wpdb;
+		$table = self::table();
+		$rows  = self::rows( $wpdb->prepare( "SELECT p.ID FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s LEFT JOIN {$table} v ON v.doc_id = p.ID AND v.state = 'current' WHERE p.post_type = %s AND v.id IS NULL LIMIT 1", DocumentType::META_DATE, DocumentType::POST_TYPE ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( is_wp_error( $rows ) ) {
+			return $rows;
+		}
+		return $rows ? (int) ( (array) $rows[0] )['ID'] : 0;
+	}
+
+	/**
+	 * Which of these stored names a row names, in one query.
+	 *
+	 * @param string[] $names Stored names.
+	 * @return string[]|WP_Error The names a row has.
+	 */
+	public static function named( array $names ) {
+		global $wpdb;
+		$names = array_values( array_unique( array_map( 'strval', $names ) ) );
+		if ( ! $names ) {
+			return array();
+		}
+		$table = self::table();
+		$in    = implode( ',', array_fill( 0, count( $names ), '%s' ) );
+		$rows  = self::rows( $wpdb->prepare( "SELECT stored_name FROM {$table} WHERE stored_name IN ({$in})", $names ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders
+		if ( is_wp_error( $rows ) ) {
+			return $rows;
+		}
+		return array_map(
+			static function ( $row ): string {
+				return (string) ( (array) $row )['stored_name'];
+			},
+			$rows
+		);
+	}
 }
