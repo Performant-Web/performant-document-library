@@ -10,6 +10,11 @@ namespace Performant\DocumentLibrary\Tests;
 use Performant\DocumentLibrary\Versions;
 use WP_UnitTestCase;
 
+if ( ! defined( 'PERFDOCS_LAB_MANUAL' ) ) {
+	define( 'PERFDOCS_LAB_MANUAL', true );
+}
+require_once dirname( __DIR__ ) . '/e2e/fixtures/document-library-lab.php';
+
 /**
  * Schema, ordering, numbering, counting and reads that never hide an error.
  */
@@ -237,5 +242,23 @@ class VersionsTest extends WP_UnitTestCase {
 			Versions::totals_for( array( 11, 12, 13 ) )
 		);
 		$this->assertSame( array(), Versions::totals_for( array() ) );
+	}
+
+	public function test_kept_after_skips_removed_pages_by_id_and_fails_on_a_database_error() {
+		$a = $this->add( 21, 1, 'superseded' );
+		$this->add( 21, 2, 'removed' );
+		$c   = $this->add( 21, 3, 'current' );
+		$d   = $this->add( 22, 1, 'current' );
+		$all = Versions::kept_after( 0 );
+		$this->assertSame( array( $a, $c, $d ), array_map( 'intval', wp_list_pluck( $all, 'id' ) ) );
+		$page = Versions::kept_after( $a, 1 );
+		$this->assertSame( array( $c ), array_map( 'intval', wp_list_pluck( $page, 'id' ) ) );
+		$this->assertSame( array(), Versions::kept_after( $d ) );
+		perfdocs_lab_hooks( true );
+		update_option( 'perfdocs_lab', array( 'fail_query' => 'SELECT' ), false );
+		$error = Versions::kept_after( 0 );
+		delete_option( 'perfdocs_lab' );
+		perfdocs_lab_hooks( false );
+		$this->assertWPError( $error );
 	}
 }

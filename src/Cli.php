@@ -1,6 +1,6 @@
 <?php
 /**
- * WP-CLI: list, add and add-version (SPEC F6). A person at the shell counts as the owner.
+ * WP-CLI: list, add, add-version, verify and protection (SPEC F6). A person at the shell counts as the owner.
  *
  * @package Performant\DocumentLibrary
  */
@@ -98,6 +98,36 @@ class Cli {
 	 */
 	public function add_version( array $args, array $assoc ): void {
 		$this->finish( $this->run_add_version( $args, $assoc ) );
+	}
+
+	/**
+	 * Checks every kept file is in the store and matches its SHA-256.
+	 *
+	 * [--format=<format>]
+	 * : table, json or csv.
+	 * ---
+	 * default: table
+	 * ---
+	 *
+	 * @param string[]             $args  Positional arguments.
+	 * @param array<string,string> $assoc Named arguments.
+	 */
+	public function verify( array $args, array $assoc ): void {
+		$result = $this->run_verify( $args, $assoc );
+		if ( $result['items'] ) {
+			\WP_CLI\Utils\format_items( (string) ( $assoc['format'] ?? 'table' ), $result['items'], array( 'id', 'document', 'number', 'problem' ) );
+		}
+		$this->finish( $result );
+	}
+
+	/**
+	 * Runs the folder check and prints the state.
+	 *
+	 * @param string[]             $args  Positional arguments.
+	 * @param array<string,string> $assoc Named arguments.
+	 */
+	public function protection( array $args, array $assoc ): void {
+		$this->finish( $this->run_protection( $args, $assoc ) );
 	}
 
 	/**
@@ -372,6 +402,94 @@ class Cli {
 			return __( 'The --date must be a real date as YYYY-MM-DD.', 'performant-document-library' );
 		}
 		return '';
+	}
+
+	/**
+	 * Check every kept version, 500 rows at a time, bounded by the caps (Must never 7).
+	 * Output holds ids, numbers and the problem word only (Must never 1).
+	 *
+	 * @param string[]             $args  Positional arguments.
+	 * @param array<string,string> $assoc Named arguments.
+	 * @return array{code:int,lines:string[],items:array<int,array<string,mixed>>}
+	 */
+	public function run_verify( array $args, array $assoc ): array {
+		unset( $args );
+		Lifecycle::maybe_set_up_site();
+		if ( ! in_array( (string) ( $assoc['format'] ?? 'table' ), array( 'table', 'json', 'csv' ), true ) ) {
+			return self::result( 2, array( __( 'Unknown --format: use table, json or csv.', 'performant-document-library' ) ) );
+		}
+		$items   = array();
+		$missing = array();
+		$checked = 0;
+		$after   = 0;
+		$more    = false;
+		do {
+			$rows = Versions::kept_after( $after, self::CHUNK );
+			if ( is_wp_error( $rows ) ) {
+				// A failed read is never "nothing missing": the list stays as it was.
+				return self::result( 1, array( __( "The plugin's table can't be read.", 'performant-document-library' ) ) );
+			}
+			foreach ( $rows as $row ) {
+				$row   = (array) $row;
+				$after = (int) $row['id'];
+				++$checked;
+				$problem = self::problem( (string) $row['stored_name'], (string) $row['sha256'] );
+				if ( '' === $problem ) {
+					continue;
+				}
+				$missing[] = 'missing' === $problem ? $after : 0;
+				$items[]   = array(
+					'id'       => $after,
+					'document' => (int) $row['doc_id'],
+					'number'   => (int) $row['number'],
+					'problem'  => $problem,
+				);
+			}
+			$more = count( $rows ) >= self::CHUNK;
+		} while ( $more );
+		Status::replace_missing( array_values( array_filter( $missing ) ) );
+		$changed = count( array_filter( $items, static fn( array $item ): bool => 'changed' === $item['problem'] ) );
+		/* translators: 1: kept files checked, 2: missing, 3: changed. */
+		$line = sprintf( __( '%1$d kept files checked, %2$d missing, %3$d changed.', 'performant-document-library' ), $checked, count( $items ) - $changed, $changed );
+		return self::result( $items ? 1 : 0, array( $line ), $items );
+	}
+
+	/**
+	 * Why a stored file fails: 'missing', 'changed', or '' when it is fine.
+	 *
+	 * @param string $stored_name The stored name.
+	 * @param string $sha256      The row's hash.
+	 */
+	private static function problem( string $stored_name, string $sha256 ): string {
+		if ( ! Store::readable( $stored_name ) ) {
+			return 'missing';
+		}
+		$hash = hash_file( 'sha256', (string) Store::path( $stored_name ) );
+		return false === $hash ? 'missing' : ( hash_equals( $sha256, $hash ) ? '' : 'changed' );
+	}
+
+	/**
+	 * Run the folder check (one request, to the site itself) and print its state.
+	 *
+	 * @param string[]             $args  Positional arguments.
+	 * @param array<string,string> $assoc Named arguments.
+	 * @return array{code:int,lines:string[],items:array<int,array<string,mixed>>}
+	 */
+	public function run_protection( array $args, array $assoc ): array {
+		unset( $args, $assoc );
+		Lifecycle::maybe_set_up_site();
+		$result = ProtectionCheck::run();
+		switch ( $result['state'] ) {
+			case 'unwritable':
+				return self::result( 1, array( __( "The documents folder can't be written.", 'performant-document-library' ) ) );
+			case 'blocked':
+				return self::result( 0, array( __( 'Your web server refuses direct requests to the documents folder.', 'performant-document-library' ), 'blocked' ) );
+			case 'open':
+				return self::result( 0, array( __( 'Your web server would hand over a file from the documents folder to someone who knew its exact address. To close this, add the rule shown on the Document Library screen to your server\'s configuration.', 'performant-document-library' ), 'open' ) );
+		}
+		/* translators: %s: the transport error's code and message. */
+		$line = sprintf( __( 'The check could not reach this site from itself: %s. Try again, or ask your host.', 'performant-document-library' ), $result['error'] );
+		return self::result( 1, array( $line, 'unknown' ) );
 	}
 
 	/**

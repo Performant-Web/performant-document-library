@@ -68,6 +68,18 @@ class Status {
 	}
 
 	/**
+	 * Replace the missing list; only the first MISSING_MAX ids are kept.
+	 *
+	 * @param int[] $version_ids Version ids, in the order to keep them.
+	 */
+	public static function replace_missing( array $version_ids ): void {
+		$ids = array_slice( array_values( array_unique( array_map( 'intval', $version_ids ) ) ), 0, self::MISSING_MAX );
+		if ( self::missing() !== $ids ) {
+			self::update( array( 'missing' => $ids ) );
+		}
+	}
+
+	/**
 	 * Take versions out of the missing list.
 	 *
 	 * @param int|int[] $version_ids One id or several.

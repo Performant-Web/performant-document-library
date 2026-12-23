@@ -215,6 +215,19 @@ class Versions {
 	}
 
 	/**
+	 * Kept versions (current or superseded) with an id above $after_id, by id ascending.
+	 *
+	 * @param int $after_id Only ids above this.
+	 * @param int $limit    At most this many rows.
+	 * @return object[]|WP_Error
+	 */
+	public static function kept_after( int $after_id, int $limit = 500 ) {
+		global $wpdb;
+		$table = self::table();
+		return self::rows( $wpdb->prepare( "SELECT * FROM {$table} WHERE state IN ('current','superseded') AND id > %d ORDER BY id ASC LIMIT %d", $after_id, max( 1, $limit ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	}
+
+	/**
 	 * Add a version; returns its ID.
 	 *
 	 * @param array<string, mixed> $row doc_id, number, state, label, date, note, file_name, stored_name, ext, mime, size, sha256.
