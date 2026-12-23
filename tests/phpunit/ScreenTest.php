@@ -105,7 +105,7 @@ class ScreenTest extends WP_UnitTestCase {
 		$this->assertNotFalse( has_action( 'admin_post_nopriv_perfdocs_keep_data' ) );
 		$this->expectException( \RuntimeException::class );
 		$this->expectExceptionMessage( 'died 403' );
-		Screen::refuse_keep_data();
+		Screen::refuse();
 	}
 
 	public function test_the_foot_shows_the_box_checked_only_when_the_option_is_one() {
