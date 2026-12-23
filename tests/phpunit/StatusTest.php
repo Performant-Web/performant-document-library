@@ -264,15 +264,12 @@ class StatusTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Queries our screen makes itself: WordPress's own term lookups for the "Add several at once" checklists are not counted.
+	 * Every query run during the render: SPEC §10 counts the term queries our call causes.
 	 */
 	private function render_counting_ours(): array {
-		global $wpdb;
 		$ours   = 0;
 		$filter = static function ( $sql ) use ( &$ours ) {
-			if ( false === strpos( $sql, $GLOBALS['wpdb']->term_taxonomy ) && false === strpos( $sql, $GLOBALS['wpdb']->terms ) && false === strpos( $sql, $GLOBALS['wpdb']->termmeta ) ) {
-				++$ours;
-			}
+			++$ours;
 			return $sql;
 		};
 		add_filter( 'query', $filter );
@@ -281,5 +278,20 @@ class StatusTest extends WP_UnitTestCase {
 		$html = ob_get_clean();
 		remove_filter( 'query', $filter );
 		return array( $ours, $html );
+	}
+
+	public function test_term_queries_do_not_grow_with_the_terms() {
+		$this->doc( 'publish', 2 );
+		wp_insert_term( 'Pumps', 'perfdocs_category' );
+		wp_insert_term( 'Manual', 'perfdocs_type' );
+		wp_cache_flush();
+		list( $few ) = $this->render_counting_ours();
+		for ( $i = 0; $i < 10; $i++ ) {
+			wp_insert_term( "Cat $i", 'perfdocs_category' );
+			wp_insert_term( "Type $i", 'perfdocs_type' );
+		}
+		wp_cache_flush();
+		list( $many ) = $this->render_counting_ours();
+		$this->assertSame( $few, $many );
 	}
 }

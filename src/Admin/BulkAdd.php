@@ -69,7 +69,7 @@ class BulkAdd {
 					),
 				)
 			);
-			return $this->screen_url();
+			return admin_url( 'upload.php?page=' . Screen::SLUG );
 		}
 		$added   = 0;
 		$refused = array();
@@ -104,13 +104,6 @@ class BulkAdd {
 			);
 		}
 		$this->queue( array_merge( $messages, $refused ) );
-		return $this->screen_url();
-	}
-
-	/**
-	 * Our screen's address.
-	 */
-	private function screen_url(): string {
 		return admin_url( 'upload.php?page=' . Screen::SLUG );
 	}
 
@@ -224,14 +217,9 @@ class BulkAdd {
 		$posted = isset( $_POST['tax_input'] ) && is_array( $_POST['tax_input'] ) ? $_POST['tax_input'] : array();
 		foreach ( array( DocumentType::CATEGORY, DocumentType::TYPE ) as $taxonomy ) {
 			$ids   = isset( $posted[ $taxonomy ] ) && is_array( $posted[ $taxonomy ] ) ? array_filter( array_map( 'absint', $posted[ $taxonomy ] ) ) : array();
-			$exist = array();
-			foreach ( $ids as $term_id ) {
-				if ( term_exists( $term_id, $taxonomy ) ) {
-					$exist[] = $term_id;
-				}
-			}
+			$exist = array_filter( $ids, static fn( int $term_id ): bool => (bool) term_exists( $term_id, $taxonomy ) );
 			if ( $exist ) {
-				wp_set_object_terms( $id, $exist, $taxonomy );
+				wp_set_object_terms( $id, array_values( $exist ), $taxonomy );
 			}
 		}
 	}
@@ -267,8 +255,18 @@ class BulkAdd {
 				size_format( wp_max_upload_size() )
 			)
 		) . '</span></p>';
-		self::render_terms( DocumentType::CATEGORY, __( 'Categories', 'performant-document-library' ) );
-		self::render_terms( DocumentType::TYPE, __( 'Document types', 'performant-document-library' ) );
+		// One read for both taxonomies keeps the screen inside its query budget (SPEC §10).
+		$terms = get_terms(
+			array(
+				'taxonomy'               => array( DocumentType::CATEGORY, DocumentType::TYPE ),
+				'hide_empty'             => false,
+				'orderby'                => 'name',
+				'update_term_meta_cache' => false,
+			)
+		);
+		$terms = is_wp_error( $terms ) ? array() : $terms;
+		self::render_terms( DocumentType::CATEGORY, __( 'Categories', 'performant-document-library' ), $terms );
+		self::render_terms( DocumentType::TYPE, __( 'Document types', 'performant-document-library' ), $terms );
 		echo '<fieldset><legend>' . esc_html__( 'Who can download', 'performant-document-library' ) . '</legend>';
 		echo '<label><input type="radio" name="perfdocs_access" value="public" checked> ' . esc_html__( 'Everyone', 'performant-document-library' ) . '</label><br>';
 		echo '<label><input type="radio" name="perfdocs_access" value="members"> ' . esc_html__( 'Logged-in users only', 'performant-document-library' ) . '</label></fieldset>';
@@ -280,20 +278,21 @@ class BulkAdd {
 	}
 
 	/**
-	 * One taxonomy's checkboxes.
+	 * One taxonomy's checkboxes, drawn by WordPress's own walker.
 	 *
-	 * @param string $taxonomy Taxonomy name.
-	 * @param string $heading  Its heading.
+	 * @param string          $taxonomy Taxonomy name.
+	 * @param string          $heading  Its heading.
+	 * @param array<\WP_Term> $terms    Terms of both taxonomies.
 	 */
-	private static function render_terms( string $taxonomy, string $heading ): void {
-		echo '<fieldset><legend>' . esc_html( $heading ) . '</legend><ul>';
-		wp_terms_checklist(
-			0,
-			array(
-				'taxonomy'      => $taxonomy,
-				'checked_ontop' => false,
-			)
+	private static function render_terms( string $taxonomy, string $heading, array $terms ): void {
+		$args = array(
+			'taxonomy'      => $taxonomy,
+			'selected_cats' => array(),
+			'popular_cats'  => array(),
+			'disabled'      => false,
 		);
+		echo '<fieldset><legend>' . esc_html( $heading ) . '</legend><ul>';
+		echo ( new \Walker_Category_Checklist() )->walk( wp_list_filter( $terms, array( 'taxonomy' => $taxonomy ) ), 0, $args ); // phpcs:ignore WordPress.Security.EscapeOutput -- WordPress's walker escapes its own markup.
 		echo '</ul></fieldset>';
 	}
 }

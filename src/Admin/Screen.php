@@ -64,6 +64,9 @@ class Screen {
 	 * Draw the screen.
 	 */
 	public static function render(): void {
+		$uid = get_current_user_id();
+		// One read for the options this screen reads, so later reads cost no query (SPEC §10).
+		wp_prime_option_caches( array( 'perfdocs_state', 'perfdocs_events', 'perfdocs_keep_data', '_transient_perfdocs_notice_' . $uid, '_transient_timeout_perfdocs_notice_' . $uid ) );
 		self::prepare();
 		echo '<div class="wrap"><h1>' . esc_html__( 'Document Library', 'performant-document-library' ) . '</h1>';
 		Status::render_header();
