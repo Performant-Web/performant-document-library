@@ -123,6 +123,23 @@ class Store {
 	}
 
 	/**
+	 * Remove the folder and everything in it, other people's files included (SPEC §14); true when it is gone.
+	 */
+	public static function remove_all(): bool {
+		$dir = self::dir();
+		if ( ! is_dir( $dir ) ) {
+			return true;
+		}
+		// The direct class, not WP_Filesystem(): the store is written directly (put(), write_guard()), and on a
+		// host whose method needs credentials, WP_Filesystem() would fail without asking and leave every file.
+		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-direct.php';
+		$filesystem = new \WP_Filesystem_Direct( null );
+		$filesystem->rmdir( $dir, true );
+		return ! is_dir( $dir );
+	}
+
+	/**
 	 * Write a guard file only when it is missing.
 	 *
 	 * @param string $path    Where.

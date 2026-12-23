@@ -162,15 +162,130 @@ class Lifecycle {
 	 */
 	public static function remove_store( WP_Site $site ): void {
 		switch_to_blog( (int) $site->blog_id );
-		$dir = Store::dir();
-		if ( is_dir( $dir ) ) {
-			require_once ABSPATH . 'wp-admin/includes/file.php';
-			if ( WP_Filesystem() ) {
-				global $wp_filesystem;
-				$wp_filesystem->rmdir( $dir, true );
+		Store::remove_all();
+		restore_current_blog();
+	}
+
+	/**
+	 * Uninstall: every site, 100 at a time on multisite, each honouring its own "Keep data" (SPEC §14).
+	 */
+	public static function uninstall(): void {
+		if ( function_exists( 'set_time_limit' ) && false === strpos( (string) ini_get( 'disable_functions' ), 'set_time_limit' ) ) {
+			set_time_limit( 0 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- one request deletes everything and can't be resumed (SPEC §14).
+		}
+		if ( ! is_multisite() ) {
+			self::uninstall_site();
+			return;
+		}
+		for ( $offset = 0; ; $offset += 100 ) {
+			$sites = get_sites(
+				array(
+					'fields'  => 'ids',
+					'number'  => 100,
+					'offset'  => $offset,
+					'orderby' => 'id',
+					'order'   => 'ASC',
+				)
+			);
+			if ( empty( $sites ) ) {
+				return;
+			}
+			foreach ( $sites as $site_id ) {
+				switch_to_blog( (int) $site_id );
+				self::uninstall_site();
+				restore_current_blog();
 			}
 		}
-		restore_current_blog();
+	}
+
+	/**
+	 * Uninstall the current site. A failed read of "Keep data" deletes nothing (SPEC Must never 4).
+	 */
+	public static function uninstall_site(): void {
+		global $wpdb;
+		// get_option() hides a database error, so read the row directly and look at last_error.
+		$keep = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", 'perfdocs_keep_data' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		if ( '' !== $wpdb->last_error ) {
+			Core\Events::failure( 'uninstall_read_failed' );
+			return;
+		}
+		if ( '1' !== $keep ) {
+			self::delete_library();
+		}
+		delete_option( 'perfdocs_state' );
+		self::delete_notices();
+		Core\Jobs::unschedule( 'cleanup' );
+		if ( function_exists( 'as_unschedule_all_actions' ) ) {
+			as_unschedule_all_actions( '', array(), 'perfdocs' );
+		}
+		delete_option( 'perfdocs_jobs' ); // Last: unschedule() saves the jobs' progress back to it.
+	}
+
+	/**
+	 * The queued editor notices (perfdocs_notice_* transients): each through delete_transient() so a cached copy goes too.
+	 */
+	private static function delete_notices(): void {
+		global $wpdb;
+		$prefix = '_transient_perfdocs_notice_';
+		$names  = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		foreach ( $names as $name ) {
+			delete_transient( substr( (string) $name, strlen( '_transient_' ) ) );
+		}
+		$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( $prefix ) . '%', $wpdb->esc_like( '_transient_timeout_perfdocs_notice_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
+	 * Delete the documents with their files, then the terms, the table, the folder and the kept options.
+	 * Files go before their posts and the table before the folder, so a cut-short run leaves rows naming files.
+	 */
+	private static function delete_library(): void {
+		global $wpdb;
+		DocumentType::register(); // The plugin's hooks don't run during uninstall; wp_delete_term() needs the taxonomies.
+		$last = 0;
+		do {
+			$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s AND ID > %d ORDER BY ID ASC LIMIT 100", DocumentType::POST_TYPE, $last ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			foreach ( $ids as $id ) {
+				$last = (int) $id;
+				self::delete_document( $last );
+			}
+			$full = 100 === count( $ids );
+		} while ( $full );
+
+		foreach ( array( DocumentType::CATEGORY, DocumentType::TYPE ) as $taxonomy ) {
+			$terms = get_terms(
+				array(
+					'taxonomy'   => $taxonomy,
+					'hide_empty' => false,
+					'fields'     => 'ids',
+				)
+			);
+			foreach ( is_array( $terms ) ? $terms : array() as $term_id ) {
+				wp_delete_term( (int) $term_id, $taxonomy );
+			}
+			delete_option( $taxonomy . '_children' ); // WordPress's cache of a hierarchical taxonomy's tree.
+		}
+		$wpdb->query( 'DROP TABLE IF EXISTS ' . Versions::table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- our own table name.
+		Store::remove_all();
+		foreach ( array( 'perfdocs_db_version', 'perfdocs_keep_data', 'perfdocs_events' ) as $option ) {
+			delete_option( $option );
+		}
+	}
+
+	/**
+	 * Delete one document's stored files, then the post. An unreadable table leaves the files to the folder removal.
+	 *
+	 * @param int $id Document ID.
+	 */
+	private static function delete_document( int $id ): void {
+		$rows = Versions::for_document( $id );
+		if ( is_array( $rows ) ) {
+			foreach ( $rows as $row ) {
+				if ( ! empty( $row->stored_name ) ) {
+					Store::delete( (string) $row->stored_name );
+				}
+			}
+		}
+		wp_delete_post( $id, true );
 	}
 
 	/**
