@@ -1,0 +1,248 @@
+<?php
+/**
+ * Covers WP-CLI's list, add and add-version (SPEC F6) through their run_*() methods.
+ *
+ * @package Performant\DocumentLibrary
+ */
+
+namespace Performant\DocumentLibrary\Tests;
+
+// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.DB -- the tests work on real files and tables on purpose.
+
+use Performant\DocumentLibrary\Cli;
+use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\Versions;
+use WP_UnitTestCase;
+
+require_once dirname( __DIR__ ) . '/fixtures/documents/load.php';
+
+/**
+ * WP-CLI isn't loaded under PHPUnit; the adapter only prints what these return.
+ */
+class CliTest extends WP_UnitTestCase {
+
+	/**
+	 * A temp folder for named files.
+	 *
+	 * @var string
+	 */
+	private string $dir;
+
+	/**
+	 * The commands.
+	 *
+	 * @var Cli
+	 */
+	private Cli $cli;
+
+	public function set_up() {
+		parent::set_up();
+		$GLOBALS['wpdb']->suppress_errors( true );
+		remove_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
+		$GLOBALS['wpdb']->query( 'DROP TABLE IF EXISTS ' . Versions::table() );
+		Versions::create_table();
+		perfdocs_fixture_clear();
+		$this->cli = new Cli();
+		$this->dir = trailingslashit( sys_get_temp_dir() ) . 'perfdocs-cli-' . wp_generate_password( 6, false );
+		mkdir( $this->dir );
+		$files = dirname( __DIR__ ) . '/fixtures/documents/files/';
+		copy( $files . 'AB-1234-datasheet.pdf', $this->dir . '/a.pdf' );
+		copy( $files . 'draft-1.pdf', $this->dir . '/b.pdf' );
+		copy( $files . 'datasheet-v1.pdf', $this->dir . '/c.pdf' );
+		file_put_contents( $this->dir . '/evil.php', '<?php echo 1;' );
+	}
+
+	public function tear_down() {
+		perfdocs_fixture_clear();
+		foreach ( (array) glob( $this->dir . '/*' ) as $file ) {
+			unlink( (string) $file );
+		}
+		rmdir( $this->dir );
+		remove_all_filters( 'perfdocs_max_documents' );
+		$GLOBALS['wpdb']->query( 'DROP TABLE IF EXISTS ' . Versions::table() );
+		parent::tear_down();
+	}
+
+	private function count_docs(): int {
+		return DocumentType::count_documents();
+	}
+
+	public function test_list_returns_every_untrashed_document_in_id_order() {
+		$ids    = perfdocs_fixture_small();
+		$result = $this->cli->run_list( array(), array() );
+		$this->assertSame( 0, $result['code'] );
+		$this->assertCount( 11, $result['items'] );
+		$listed = array_column( $result['items'], 'id' );
+		$sorted = $listed;
+		sort( $sorted );
+		$this->assertSame( $sorted, $listed );
+		$this->assertNotContains( $ids['trashed_1'], $listed );
+		$this->assertSame( Cli::COLUMNS, array_keys( $result['items'][0] ) );
+
+		$sheet = $result['items'][ array_search( $ids['series_a_datasheet'], $listed, true ) ];
+		$this->assertSame( 3, $sheet['version'] );
+		$this->assertSame( 'AB-1234-datasheet.pdf', $sheet['file'] );
+		$totals = Versions::totals_for( array( $ids['series_a_datasheet'] ) );
+		$this->assertSame( $totals[ $ids['series_a_datasheet'] ], $sheet['downloads'] );
+		$this->assertSame( filesize( dirname( __DIR__ ) . '/fixtures/documents/files/AB-1234-datasheet.pdf' ), $sheet['size'] );
+	}
+
+	public function test_list_filters_and_refuses_unknown_values() {
+		perfdocs_fixture_small();
+		$this->assertCount( 2, $this->cli->run_list( array(), array( 'status' => 'draft' ) )['items'] );
+		$this->assertCount( 1, $this->cli->run_list( array(), array( 'access' => 'members' ) )['items'] );
+		$this->assertSame( 2, $this->cli->run_list( array(), array( 'format' => 'xml' ) )['code'] );
+		$this->assertSame( 2, $this->cli->run_list( array(), array( 'status' => 'trash' ) )['code'] );
+		$this->assertSame( 2, $this->cli->run_list( array(), array( 'access' => 'nobody' ) )['code'] );
+	}
+
+	public function test_list_with_no_documents_is_empty_and_succeeds() {
+		$result = $this->cli->run_list( array(), array() );
+		$this->assertSame( 0, $result['code'] );
+		$this->assertSame( array(), $result['items'] );
+	}
+
+	public function test_list_says_when_the_table_cannot_be_read() {
+		perfdocs_fixture_small();
+		$GLOBALS['wpdb']->query( 'DROP TABLE IF EXISTS ' . Versions::table() );
+		$result = $this->cli->run_list( array(), array() );
+		$this->assertSame( 1, $result['code'] );
+		$this->assertSame( array(), $result['items'] );
+		$this->assertSame( array( "The plugin's table can't be read." ), $result['lines'] );
+	}
+
+	public function test_add_with_a_title_and_two_files_adds_nothing() {
+		$result = $this->cli->run_add( array( $this->dir . '/a.pdf', $this->dir . '/b.pdf' ), array( 'title' => 'X' ) );
+		$this->assertSame( 2, $result['code'] );
+		$this->assertSame( 0, $this->count_docs() );
+	}
+
+	public function test_add_with_a_missing_path_or_unknown_category_adds_nothing() {
+		$this->assertSame( 2, $this->cli->run_add( array( $this->dir . '/a.pdf', $this->dir . '/missing.pdf' ), array() )['code'] );
+		$result = $this->cli->run_add( array( $this->dir . '/a.pdf' ), array( 'category' => 'nope' ) );
+		$this->assertSame( 2, $result['code'] );
+		$this->assertSame( array( 'Unknown category: nope' ), $result['lines'] );
+		$this->assertSame( 0, $this->count_docs() );
+	}
+
+	public function test_add_adds_the_good_file_and_refuses_the_bad_one() {
+		$result = $this->cli->run_add( array( $this->dir . '/a.pdf', $this->dir . '/evil.php' ), array() );
+		$this->assertSame( 1, $result['code'] );
+		$docs = get_posts(
+			array(
+				'post_type'   => DocumentType::POST_TYPE,
+				'post_status' => 'any',
+			)
+		);
+		$this->assertCount( 1, $docs );
+		$this->assertSame( 'a', $docs[0]->post_title );
+		$this->assertSame( 'draft', $docs[0]->post_status );
+		$this->assertSame( 'Added ' . $docs[0]->ID . ': a', $result['lines'][0] );
+		$this->assertSame( 'Refused ' . $this->dir . "/evil.php: This file type isn't allowed: .php", $result['lines'][1] );
+		$this->assertSame( '1 added, 1 refused.', $result['lines'][2] );
+	}
+
+	public function test_add_publish_with_terms_and_access() {
+		$term   = self::factory()->term->create(
+			array(
+				'taxonomy' => DocumentType::CATEGORY,
+				'slug'     => 'cli-pumps',
+			)
+		);
+		$result = $this->cli->run_add(
+			array( $this->dir . '/a.pdf' ),
+			array(
+				'publish'  => true,
+				'category' => 'cli-pumps',
+				'access'   => 'members',
+				'title'    => 'Pump sheet',
+			)
+		);
+		$this->assertSame( 0, $result['code'] );
+		$id = (int) get_posts(
+			array(
+				'post_type' => DocumentType::POST_TYPE,
+				'fields'    => 'ids',
+			)
+		)[0];
+		$this->assertSame( 'publish', get_post_status( $id ) );
+		$this->assertSame( 'Pump sheet', get_the_title( $id ) );
+		$this->assertSame( 'members', DocumentType::access( $id ) );
+		$this->assertSame( array( $term ), wp_get_object_terms( $id, DocumentType::CATEGORY, array( 'fields' => 'ids' ) ) );
+		$current = (array) Versions::current( $id );
+		$this->assertSame( 1, (int) $current['number'] );
+		$this->assertSame( '1', $current['label'] );
+	}
+
+	public function test_add_at_the_cap_refuses_with_the_cap_message() {
+		perfdocs_fixture_small();
+		$count = $this->count_docs();
+		add_filter( 'perfdocs_max_documents', static fn() => $count );
+		$result = $this->cli->run_add( array( $this->dir . '/a.pdf' ), array() );
+		$this->assertSame( 1, $result['code'] );
+		$this->assertStringContainsString( 'documents is the limit', $result['lines'][0] );
+		$this->assertSame( $count, $this->count_docs() );
+	}
+
+	public function test_add_version_checks_the_date_then_adds_the_next_number() {
+		$ids  = perfdocs_fixture_small();
+		$doc  = $ids['series_a_datasheet'];
+		$args = array( (string) $doc, $this->dir . '/c.pdf' );
+		$this->assertSame(
+			2,
+			$this->cli->run_add_version(
+				$args,
+				array(
+					'label' => 'Rev C',
+					'date'  => '2026-02-30',
+				)
+			)['code']
+		);
+		$result = $this->cli->run_add_version(
+			$args,
+			array(
+				'label' => 'Rev C',
+				'date'  => '2026-02-28',
+			)
+		);
+		$this->assertSame( 0, $result['code'] );
+		$this->assertSame( array( 'Added version 4 to ' . $doc . '.' ), $result['lines'] );
+		$current = (array) Versions::current( $doc );
+		$this->assertSame( 4, (int) $current['number'] );
+		$this->assertSame( 'Rev C', $current['label'] );
+		$this->assertSame( '2026-02-28', $current['version_date'] );
+
+		$again = $this->cli->run_add_version( $args, array() );
+		$this->assertSame( 1, $again['code'] );
+		$this->assertSame( array( 'This file is identical to the current version.' ), $again['lines'] );
+	}
+
+	public function test_add_version_refuses_a_trashed_or_unknown_document() {
+		$ids    = perfdocs_fixture_small();
+		$result = $this->cli->run_add_version( array( (string) $ids['trashed_1'], $this->dir . '/c.pdf' ), array() );
+		$this->assertSame( 2, $result['code'] );
+		$this->assertSame( array( 'Document ' . $ids['trashed_1'] . ' is in the trash. Restore it first.' ), $result['lines'] );
+		$post = self::factory()->post->create();
+		$this->assertSame( 2, $this->cli->run_add_version( array( (string) $post, $this->dir . '/c.pdf' ), array() )['code'] );
+	}
+
+	public function test_no_output_holds_a_stored_name() {
+		$ids    = perfdocs_fixture_small();
+		$output = wp_json_encode(
+			array(
+				$this->cli->run_list( array(), array() ),
+				$this->cli->run_add( array( $this->dir . '/b.pdf', $this->dir . '/evil.php' ), array() ),
+				$this->cli->run_add_version( array( (string) $ids['draft_1'], $this->dir . '/c.pdf' ), array() ),
+			)
+		);
+		$names  = $GLOBALS['wpdb']->get_col( 'SELECT stored_name FROM ' . Versions::table() . " WHERE stored_name <> ''" );
+		$this->assertNotEmpty( $names );
+		foreach ( $names as $name ) {
+			$hex = (string) preg_replace( '/[^0-9a-f]/i', '', (string) $name );
+			$this->assertGreaterThanOrEqual( 32, strlen( $hex ) );
+			$this->assertStringNotContainsString( (string) $name, (string) $output );
+			$this->assertStringNotContainsString( $hex, (string) preg_replace( '/[^0-9a-f]/i', '', (string) $output ) );
+		}
+	}
+}

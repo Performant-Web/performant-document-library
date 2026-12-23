@@ -35,6 +35,9 @@ final class Plugin {
 		Front\Embed::init();
 		Rest::init();
 		add_action( 'init', array( Front\Download::class, 'handle' ), 20 );
+		if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( '\WP_CLI' ) ) {
+			\WP_CLI::add_command( 'performant-docs', Cli::class );
+		}
 		if ( is_admin() ) {
 			Admin\Screen::init();
 			( new Admin\DocumentEditor() )->register();

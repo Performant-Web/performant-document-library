@@ -6,3 +6,4 @@
  */
 
 define( 'WP_UNINSTALL_PLUGIN', 'performant-document-library/performant-document-library.php' );
+require_once __DIR__ . '/phpstan-wp-cli-stubs.php';
