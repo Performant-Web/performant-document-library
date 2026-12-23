@@ -37,6 +37,7 @@ Every document, version and file, its categories and document types, and its set
 * New: `GET performant-docs/v1/status` for managers (401 when logged out, 403 without the capability): the status header, the document counts, the downloads, the folder check and the missing files.
 * New: the All documents list shows categories, document types, who can download, current version, file and total downloads.
 * New: the status header warns about a held clean-up, missing files and the document limit; the screen shows document counts and the ten most downloaded documents.
+* New: a daily clean-up removes files in the documents folder that are over a day old and that no document version uses. It stops, and the status header says so, whenever the versions table cannot be read or trusted.
 * New: the stable link: `?perfdocs_doc=<id>` serves a document's current version safely, counts downloads (not managers, bots or HEAD requests) and keeps earlier versions private.
 * New: the document edit screen: add a file and versions, make a version current, remove a superseded file.
 * New: the foot of Media → Document Library has "Keep documents and files when the plugin is deleted" (off): when it is off, deleting the plugin deletes every document and uploaded file.

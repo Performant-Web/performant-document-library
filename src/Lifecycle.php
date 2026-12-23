@@ -50,9 +50,34 @@ class Lifecycle {
 	}
 
 	/**
-	 * Deactivation keeps every option, table and file (SPEC §14). CleanupJob adds its unscheduling here.
+	 * Deactivation keeps every option, table and file and unschedules the clean-up on every site (SPEC §14).
+	 *
+	 * @param bool $network_wide Whether deactivated for the whole network.
 	 */
-	public static function deactivate(): void {
+	public static function deactivate( $network_wide = false ): void {
+		if ( ! $network_wide || ! is_multisite() ) {
+			Core\Jobs::unschedule( 'cleanup' );
+			return;
+		}
+		for ( $offset = 0; ; $offset += 100 ) {
+			$sites = get_sites(
+				array(
+					'fields'  => 'ids',
+					'number'  => 100,
+					'offset'  => $offset,
+					'orderby' => 'id',
+					'order'   => 'ASC',
+				)
+			);
+			if ( empty( $sites ) ) {
+				return;
+			}
+			foreach ( $sites as $site_id ) {
+				switch_to_blog( (int) $site_id );
+				Core\Jobs::unschedule( 'cleanup' );
+				restore_current_blog();
+			}
+		}
 	}
 
 	/**
@@ -61,6 +86,7 @@ class Lifecycle {
 	public static function set_up_site(): void {
 		$made = Versions::create_table();
 		Store::ensure();
+		Core\Jobs::schedule_daily( 'cleanup' );
 		add_option( 'perfdocs_db_version', (string) self::DB_VERSION, '', true );
 		add_option( 'perfdocs_state', self::default_state(), '', false );
 

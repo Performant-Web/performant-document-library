@@ -29,6 +29,7 @@ final class Plugin {
 		self::$booted = true;
 
 		Lifecycle::init();
+		Jobs::init();
 		DocumentType::init();
 		Documents::init();
 		Front\Embed::init();
