@@ -27,6 +27,16 @@ If you deactivate the plugin, the block prints nothing, a shortcode prints its o
 
 Every document, version and file, its categories and document types, and its settings, unless "Keep documents and files when the plugin is deleted" is ticked on Media → Document Library. The files are in `wp-content/uploads/performant-document-library/` (on multisite, in each site's own uploads folder), so anything a cut-short uninstall left there can be removed by hand.
 
+= Can I manage documents from the command line? =
+
+Yes, with WP-CLI. Whoever runs it is treated as the site's owner.
+
+* `wp performant-docs list [--status=<publish|draft>] [--access=<public|members>] [--format=<table|json|csv>]` lists every document that is not in the trash (2,000 at most by default), with its current version, file, size and downloads.
+* `wp performant-docs add <file>... [--title=<title>] [--category=<slugs>] [--type=<slugs>] [--access=<public|members>] [--publish]` adds one document per file, as drafts unless `--publish`. `--title` works with one file only; categories and types must already exist.
+* `wp performant-docs add-version <id> <file> [--label=<label>] [--date=<YYYY-MM-DD>] [--note=<note>]` adds a new current version to a document.
+
+Each command ends with 0 when everything worked, 1 when something was refused (the rest is still done) and 2 when nothing was done because the command was wrong.
+
 == Changelog ==
 
 = 0.1.0 =
@@ -42,6 +52,7 @@ Every document, version and file, its categories and document types, and its set
 * New: the document edit screen: add a file and versions, make a version current, remove a superseded file.
 * New: the foot of Media → Document Library has "Keep documents and files when the plugin is deleted" (off): when it is off, deleting the plugin deletes every document and uploaded file.
 * New: Add several at once, on Media → Document Library: choose many files and get one document per file, in the categories, types and access you pick, as drafts or published.
+* New: WP-CLI commands `wp performant-docs list`, `add` and `add-version`.
 * New: deleting the plugin deletes the library on each site (documents, versions, files and the whole documents folder, categories, document types, settings and the scheduled job), unless that site keeps its data; if the setting can't be read, nothing is deleted.
 * New: Folder protection on Media → Document Library: "Check now" tests, once and from the site to itself, whether the web server would hand over a file of the documents folder, and shows the rule to add when it would.
 * Fix: a backslash in a document's description is kept as typed (it was lost on save).

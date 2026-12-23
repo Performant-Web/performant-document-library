@@ -69,6 +69,85 @@ class Documents {
 	}
 
 	/**
+	 * Make one draft document from a checked file, version 1 (F3); published when asked.
+	 * "Add several at once" and WP-CLI's add both come here.
+	 *
+	 * @param array<string, mixed> $checked What Upload::check_*() returned.
+	 * @param array<string, int[]> $terms   Term IDs by taxonomy; only terms that exist are set.
+	 * @param string               $access  'members', or anything else for public.
+	 * @param bool                 $publish Whether to publish it.
+	 * @param string               $mode    'upload' or 'copy'.
+	 * @param string               $title   The title; empty for one made from the file name.
+	 * @return int|WP_Error The document ID.
+	 */
+	public static function create_from_file( array $checked, array $terms, string $access, bool $publish, string $mode, string $title = '' ) {
+		if ( DocumentType::at_cap() ) {
+			return self::cap_error();
+		}
+		$id = wp_insert_post(
+			array(
+				'post_type'   => DocumentType::POST_TYPE,
+				'post_status' => 'draft',
+				'post_title'  => '' === $title ? self::title_from( (string) $checked['file_name'] ) : $title,
+				'meta_input'  => array( DocumentType::META_ACCESS => 'members' === $access ? 'members' : 'public' ),
+			),
+			true
+		);
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		foreach ( $terms as $taxonomy => $ids ) {
+			$exist = array_filter( array_map( 'absint', $ids ), static fn( int $term_id ): bool => $term_id > 0 && (bool) term_exists( $term_id, $taxonomy ) );
+			if ( $exist ) {
+				wp_set_object_terms( $id, array_values( $exist ), $taxonomy );
+			}
+		}
+		$version = self::add_version(
+			$id,
+			$checked,
+			array(
+				'label' => '1',
+				'date'  => wp_date( 'Y-m-d' ),
+				'note'  => '',
+			),
+			$mode
+		);
+		if ( is_wp_error( $version ) ) {
+			wp_delete_post( $id, true );
+			return $version;
+		}
+		if ( $publish ) {
+			wp_update_post(
+				array(
+					'ID'          => $id,
+					'post_status' => 'publish',
+				)
+			);
+		}
+		return $id;
+	}
+
+	/**
+	 * The refusal at the document cap.
+	 */
+	public static function cap_error(): WP_Error {
+		/* translators: %s: the most documents allowed, such as 2,000. */
+		return new WP_Error( 'cap', sprintf( __( '%s documents is the limit. Trashed documents count until the trash is emptied.', 'performant-document-library' ), number_format_i18n( DocumentType::max_documents() ) ) );
+	}
+
+	/**
+	 * F3's title: the name without its extension, - and _ as spaces.
+	 *
+	 * @param string $file_name Cleaned file name.
+	 */
+	public static function title_from( string $file_name ): string {
+		$dot   = strrpos( $file_name, '.' );
+		$stem  = false === $dot ? $file_name : substr( $file_name, 0, $dot );
+		$title = trim( (string) preg_replace( '/\s+/', ' ', str_replace( array( '-', '_' ), ' ', $stem ) ) );
+		return '' === $title ? 'document' : $title;
+	}
+
+	/**
 	 * Whether the file is the current version's, and that version's file is still there.
 	 *
 	 * @param object               $current The current row.

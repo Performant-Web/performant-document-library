@@ -142,15 +142,14 @@ class BulkAdd {
 	}
 
 	/**
-	 * Make one document from one file; the check, the cap and the version in F3's order.
+	 * Make one document from one file; the cap, the check and the version in F3's order.
 	 *
 	 * @param array<string,mixed> $file One received file.
 	 * @return int|\WP_Error The document ID.
 	 */
 	private function add_one( array $file ) {
 		if ( DocumentType::at_cap() ) {
-			/* translators: %s: the most documents allowed, such as 2,000. */
-			return new \WP_Error( 'cap', sprintf( __( '%s documents is the limit. Trashed documents count until the trash is emptied.', 'performant-document-library' ), number_format_i18n( DocumentType::max_documents() ) ) );
+			return Documents::cap_error();
 		}
 		$upload  = $this->is_upload_check();
 		$checked = Upload::check_uploaded( $file, $upload );
@@ -158,70 +157,21 @@ class BulkAdd {
 			return $checked;
 		}
 		$access = isset( $_POST['perfdocs_access'] ) && 'members' === $_POST['perfdocs_access'] ? 'members' : 'public';
-		$id     = wp_insert_post(
-			array(
-				'post_type'   => DocumentType::POST_TYPE,
-				'post_status' => 'draft',
-				'post_title'  => $this->title_from( (string) $checked['file_name'] ),
-				'meta_input'  => array( DocumentType::META_ACCESS => $access ),
-			),
-			true
-		);
-		if ( is_wp_error( $id ) ) {
-			return $id;
-		}
-		$this->set_terms( $id );
-		$version = Documents::add_version(
-			$id,
-			$checked,
-			array(
-				'label' => '1',
-				'date'  => wp_date( 'Y-m-d' ),
-				'note'  => '',
-			),
-			$upload ? 'upload' : 'copy'
-		);
-		if ( is_wp_error( $version ) ) {
-			wp_delete_post( $id, true );
-			return $version;
-		}
-		if ( ! empty( $_POST['perfdocs_publish'] ) ) {
-			wp_update_post(
-				array(
-					'ID'          => $id,
-					'post_status' => 'publish',
-				)
-			);
-		}
-		return $id;
+		return Documents::create_from_file( $checked, $this->posted_terms(), $access, ! empty( $_POST['perfdocs_publish'] ), $upload ? 'upload' : 'copy' );
 	}
 
 	/**
-	 * The title: the name without its extension, - and _ as spaces.
+	 * The ticked categories and types, as term IDs by taxonomy.
 	 *
-	 * @param string $file_name Cleaned file name.
+	 * @return array<string,int[]>
 	 */
-	private function title_from( string $file_name ): string {
-		$dot   = strrpos( $file_name, '.' );
-		$stem  = false === $dot ? $file_name : substr( $file_name, 0, $dot );
-		$title = trim( (string) preg_replace( '/\s+/', ' ', str_replace( array( '-', '_' ), ' ', $stem ) ) );
-		return '' === $title ? 'document' : $title;
-	}
-
-	/**
-	 * Set the ticked categories and types, keeping only terms that exist.
-	 *
-	 * @param int $id Document ID.
-	 */
-	private function set_terms( int $id ): void {
+	private function posted_terms(): array {
 		$posted = isset( $_POST['tax_input'] ) && is_array( $_POST['tax_input'] ) ? $_POST['tax_input'] : array();
+		$terms  = array();
 		foreach ( array( DocumentType::CATEGORY, DocumentType::TYPE ) as $taxonomy ) {
-			$ids   = isset( $posted[ $taxonomy ] ) && is_array( $posted[ $taxonomy ] ) ? array_filter( array_map( 'absint', $posted[ $taxonomy ] ) ) : array();
-			$exist = array_filter( $ids, static fn( int $term_id ): bool => (bool) term_exists( $term_id, $taxonomy ) );
-			if ( $exist ) {
-				wp_set_object_terms( $id, array_values( $exist ), $taxonomy );
-			}
+			$terms[ $taxonomy ] = isset( $posted[ $taxonomy ] ) && is_array( $posted[ $taxonomy ] ) ? array_map( 'absint', $posted[ $taxonomy ] ) : array();
 		}
+		return $terms;
 	}
 
 	/**

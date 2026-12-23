@@ -1,0 +1,385 @@
+<?php
+/**
+ * WP-CLI: list, add and add-version (SPEC F6). A person at the shell counts as the owner.
+ *
+ * @package Performant\DocumentLibrary
+ */
+
+namespace Performant\DocumentLibrary;
+
+/**
+ * Each run_*() method does the work and returns [ code, lines, items ]; the subcommand
+ * methods only print that and exit, so the work is testable without WP-CLI loaded.
+ */
+class Cli {
+
+	const COLUMNS = array( 'id', 'title', 'status', 'access', 'version', 'label', 'date', 'file', 'size', 'downloads' );
+
+	const CHUNK = 500;
+
+	/**
+	 * Lists every document that is not trashed.
+	 *
+	 * [--status=<status>]
+	 * : publish, or draft for every draft status.
+	 *
+	 * [--access=<access>]
+	 * : public or members.
+	 *
+	 * [--format=<format>]
+	 * : table, json or csv.
+	 * ---
+	 * default: table
+	 * ---
+	 *
+	 * @subcommand list
+	 *
+	 * @param string[]             $args  Positional arguments.
+	 * @param array<string,string> $assoc Named arguments.
+	 */
+	public function list_( array $args, array $assoc ): void {
+		$result = $this->run_list( $args, $assoc );
+		if ( 0 === $result['code'] ) {
+			\WP_CLI\Utils\format_items( (string) ( $assoc['format'] ?? 'table' ), $result['items'], self::COLUMNS );
+		}
+		$this->finish( $result );
+	}
+
+	/**
+	 * Adds one document per file, as drafts unless --publish.
+	 *
+	 * <file>...
+	 * : The files.
+	 *
+	 * [--title=<title>]
+	 * : The title; only with one file.
+	 *
+	 * [--category=<slugs>]
+	 * : Category slugs, comma-separated.
+	 *
+	 * [--type=<slugs>]
+	 * : Document type slugs, comma-separated.
+	 *
+	 * [--access=<access>]
+	 * : public or members.
+	 *
+	 * [--publish]
+	 * : Publish them.
+	 *
+	 * @param string[]             $args  Positional arguments.
+	 * @param array<string,string> $assoc Named arguments.
+	 */
+	public function add( array $args, array $assoc ): void {
+		$this->finish( $this->run_add( $args, $assoc ) );
+	}
+
+	/**
+	 * Adds a version to a document; it becomes current.
+	 *
+	 * <id>
+	 * : The document ID.
+	 *
+	 * <file>
+	 * : The file.
+	 *
+	 * [--label=<label>]
+	 * : Up to 40 characters.
+	 *
+	 * [--date=<date>]
+	 * : YYYY-MM-DD; today by default.
+	 *
+	 * [--note=<note>]
+	 * : Up to 200 characters.
+	 *
+	 * @subcommand add-version
+	 *
+	 * @param string[]             $args  Positional arguments.
+	 * @param array<string,string> $assoc Named arguments.
+	 */
+	public function add_version( array $args, array $assoc ): void {
+		$this->finish( $this->run_add_version( $args, $assoc ) );
+	}
+
+	/**
+	 * Print the lines and leave with the code.
+	 *
+	 * @param array{code:int,lines:string[],items:array<int,array<string,mixed>>,refused?:int[]} $result A run_*() result.
+	 */
+	private function finish( array $result ): void {
+		// Without a list of refused lines, a result that isn't 0 is one refusal.
+		$refused = $result['refused'] ?? ( 0 === $result['code'] ? array() : array_keys( $result['lines'] ) );
+		foreach ( $result['lines'] as $i => $line ) {
+			if ( ! in_array( $i, $refused, true ) ) {
+				\WP_CLI::log( $line );
+			} else {
+				\WP_CLI::warning( $line );
+			}
+		}
+		\WP_CLI::halt( $result['code'] );
+	}
+
+	/**
+	 * A result.
+	 *
+	 * @param int                            $code  0, 1 or 2.
+	 * @param string[]                       $lines Lines to print.
+	 * @param array<int,array<string,mixed>> $items Rows to print.
+	 * @return array{code:int,lines:string[],items:array<int,array<string,mixed>>}
+	 */
+	private static function result( int $code, array $lines, array $items = array() ): array {
+		return array(
+			'code'  => $code,
+			'lines' => $lines,
+			'items' => $items,
+		);
+	}
+
+	/**
+	 * The documents, bounded by the cap (Must never 7).
+	 *
+	 * @param string[]             $args  Positional arguments.
+	 * @param array<string,string> $assoc Named arguments.
+	 * @return array{code:int,lines:string[],items:array<int,array<string,mixed>>}
+	 */
+	public function run_list( array $args, array $assoc ): array {
+		Lifecycle::maybe_set_up_site();
+		$statuses = array(
+			''        => array( 'publish', 'draft', 'pending', 'future', 'private' ),
+			'publish' => array( 'publish' ),
+			'draft'   => array( 'draft', 'pending', 'future', 'private' ),
+		);
+		$status   = (string) ( $assoc['status'] ?? '' );
+		$access   = (string) ( $assoc['access'] ?? '' );
+		if ( ! in_array( (string) ( $assoc['format'] ?? 'table' ), array( 'table', 'json', 'csv' ), true ) ) {
+			return self::result( 2, array( __( 'Unknown --format: use table, json or csv.', 'performant-document-library' ) ) );
+		}
+		if ( ! isset( $statuses[ $status ] ) || ( isset( $assoc['status'] ) && '' === $status ) ) {
+			return self::result( 2, array( __( 'Unknown --status: use publish or draft.', 'performant-document-library' ) ) );
+		}
+		if ( isset( $assoc['access'] ) && ! in_array( $access, array( 'public', 'members' ), true ) ) {
+			return self::result( 2, array( __( 'Unknown --access: use public or members.', 'performant-document-library' ) ) );
+		}
+		$posts = get_posts(
+			array(
+				'post_type'      => DocumentType::POST_TYPE,
+				'post_status'    => $statuses[ $status ],
+				'posts_per_page' => DocumentType::max_documents(),
+				'orderby'        => 'ID',
+				'order'          => 'ASC',
+				'no_found_rows'  => true,
+			)
+		);
+		if ( '' !== $access ) {
+			$posts = array_values( array_filter( $posts, static fn( \WP_Post $post ): bool => DocumentType::access( $post->ID ) === $access ) );
+		}
+		$items = array();
+		foreach ( array_chunk( $posts, self::CHUNK ) as $chunk ) {
+			$rows = $this->list_rows( $chunk );
+			if ( is_wp_error( $rows ) ) {
+				return self::result( 1, array( __( "The plugin's table can't be read.", 'performant-document-library' ) ) );
+			}
+			$items = array_merge( $items, $rows );
+		}
+		return self::result( 0, array(), $items );
+	}
+
+	/**
+	 * One item per post, with its current version and downloads.
+	 *
+	 * @param \WP_Post[] $posts Up to CHUNK posts.
+	 * @return array<int,array<string,mixed>>|\WP_Error
+	 */
+	private function list_rows( array $posts ) {
+		$ids     = wp_list_pluck( $posts, 'ID' );
+		$current = Versions::current_for( $ids );
+		if ( is_wp_error( $current ) ) {
+			return $current;
+		}
+		$totals = Versions::totals_for( $ids );
+		if ( is_wp_error( $totals ) ) {
+			return $totals;
+		}
+		$items = array();
+		foreach ( $posts as $post ) {
+			$row     = isset( $current[ $post->ID ] ) ? (array) $current[ $post->ID ] : array();
+			$items[] = array(
+				'id'        => $post->ID,
+				'title'     => $post->post_title,
+				'status'    => $post->post_status,
+				'access'    => DocumentType::access( $post->ID ),
+				'version'   => isset( $row['number'] ) ? (int) $row['number'] : '',
+				'label'     => (string) ( $row['label'] ?? '' ),
+				'date'      => (string) get_post_meta( $post->ID, DocumentType::META_DATE, true ),
+				'file'      => (string) ( $row['file_name'] ?? '' ),
+				'size'      => (int) ( $row['size'] ?? 0 ),
+				'downloads' => (int) ( $totals[ $post->ID ] ?? 0 ),
+			);
+		}
+		return $items;
+	}
+
+	/**
+	 * One document per file (F3 with checks 3 to 5 and 9, and the cap).
+	 *
+	 * @param string[]             $args  Paths.
+	 * @param array<string,string> $assoc Named arguments.
+	 * @return array{code:int,lines:string[],items:array<int,array<string,mixed>>,refused?:int[]} Also refused: the indexes of the refusal lines.
+	 */
+	public function run_add( array $args, array $assoc ): array {
+		Lifecycle::maybe_set_up_site();
+		$terms = $this->terms_from( $assoc );
+		if ( is_string( $terms ) ) {
+			return self::result( 2, array( $terms ) );
+		}
+		$error = $this->add_refusal( $args, $assoc );
+		if ( '' !== $error ) {
+			return self::result( 2, array( $error ) );
+		}
+		$title    = count( $args ) === 1 ? trim( (string) ( $assoc['title'] ?? '' ) ) : '';
+		$lines    = array();
+		$added_at = array();
+		$added    = 0;
+		foreach ( $args as $path ) {
+			$checked = Upload::check_local( $path );
+			$id      = is_wp_error( $checked ) ? $checked : Documents::create_from_file( $checked, $terms, (string) ( $assoc['access'] ?? 'public' ), isset( $assoc['publish'] ), 'copy', $title );
+			if ( is_wp_error( $id ) ) {
+				/* translators: 1: the path as given, 2: why it was refused. */
+				$lines[] = sprintf( __( 'Refused %1$s: %2$s', 'performant-document-library' ), $path, $id->get_error_message() );
+				continue;
+			}
+			++$added;
+			$added_at[ count( $lines ) ] = true;
+			/* translators: 1: document ID, 2: its title. */
+			$lines[] = sprintf( __( 'Added %1$d: %2$s', 'performant-document-library' ), $id, get_the_title( $id ) );
+		}
+		$refused = array_keys( array_diff_key( $lines, $added_at ) );
+		/* translators: 1: files added, 2: files refused. */
+		$lines[]           = sprintf( __( '%1$d added, %2$d refused.', 'performant-document-library' ), $added, count( $refused ) );
+		$result            = self::result( $refused ? 1 : 0, $lines );
+		$result['refused'] = $refused;
+		return $result;
+	}
+
+	/**
+	 * Why add must stop before doing anything, or ''.
+	 *
+	 * @param string[]             $args  Paths.
+	 * @param array<string,string> $assoc Named arguments.
+	 */
+	private function add_refusal( array $args, array $assoc ): string {
+		if ( ! $args ) {
+			return __( 'Give at least one file.', 'performant-document-library' );
+		}
+		if ( isset( $assoc['title'] ) && count( $args ) > 1 ) {
+			return __( '--title can only be used with one file.', 'performant-document-library' );
+		}
+		if ( isset( $assoc['access'] ) && ! in_array( $assoc['access'], array( 'public', 'members' ), true ) ) {
+			return __( 'Unknown --access: use public or members.', 'performant-document-library' );
+		}
+		foreach ( $args as $path ) {
+			if ( ! file_exists( $path ) ) {
+				/* translators: %s: the path as given. */
+				return sprintf( __( 'No such file: %s', 'performant-document-library' ), $path );
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Term IDs by taxonomy from --category and --type, or the message for an unknown slug.
+	 *
+	 * @param array<string,string> $assoc Named arguments.
+	 * @return array<string,int[]>|string
+	 */
+	private function terms_from( array $assoc ) {
+		$options = array(
+			/* translators: %s: a category slug. */
+			'category' => array( DocumentType::CATEGORY, __( 'Unknown category: %s', 'performant-document-library' ) ),
+			/* translators: %s: a document type slug. */
+			'type'     => array( DocumentType::TYPE, __( 'Unknown type: %s', 'performant-document-library' ) ),
+		);
+		$terms = array();
+		foreach ( $options as $key => list( $taxonomy, $unknown ) ) {
+			$slugs = array_filter( array_map( 'trim', explode( ',', (string) ( $assoc[ $key ] ?? '' ) ) ), static fn( string $slug ): bool => '' !== $slug );
+			foreach ( $slugs as $slug ) {
+				$term = get_term_by( 'slug', $slug, $taxonomy );
+				if ( ! $term instanceof \WP_Term ) {
+					return sprintf( $unknown, $slug );
+				}
+				$terms[ $taxonomy ][] = $term->term_id;
+			}
+		}
+		return $terms;
+	}
+
+	/**
+	 * A new current version for a document (F1 checks 3 to 9).
+	 *
+	 * @param string[]             $args  The ID and the path.
+	 * @param array<string,string> $assoc Named arguments.
+	 * @return array{code:int,lines:string[],items:array<int,array<string,mixed>>}
+	 */
+	public function run_add_version( array $args, array $assoc ): array {
+		Lifecycle::maybe_set_up_site();
+		$id    = absint( $args[0] ?? 0 );
+		$path  = (string) ( $args[1] ?? '' );
+		$error = $this->version_refusal( $id, $path, $assoc );
+		if ( '' !== $error ) {
+			return self::result( 2, array( $error ) );
+		}
+		$checked = Upload::check_local( $path );
+		$version = is_wp_error( $checked ) ? $checked : Documents::add_version(
+			$id,
+			$checked,
+			array(
+				'label' => mb_substr( (string) ( $assoc['label'] ?? '' ), 0, 40 ),
+				'date'  => (string) ( $assoc['date'] ?? wp_date( 'Y-m-d' ) ),
+				'note'  => mb_substr( (string) ( $assoc['note'] ?? '' ), 0, 200 ),
+			),
+			'copy'
+		);
+		if ( is_wp_error( $version ) ) {
+			return self::result( 1, array( $version->get_error_message() ) );
+		}
+		$row = Versions::get( $version );
+		$num = $row && ! is_wp_error( $row ) ? (int) ( (array) $row )['number'] : 0;
+		/* translators: 1: version number, 2: document ID. */
+		return self::result( 0, array( sprintf( __( 'Added version %1$d to %2$d.', 'performant-document-library' ), $num, $id ) ) );
+	}
+
+	/**
+	 * Why add-version must stop before doing anything, or ''.
+	 *
+	 * @param int                  $id    Document ID.
+	 * @param string               $path  The file.
+	 * @param array<string,string> $assoc Named arguments.
+	 */
+	private function version_refusal( int $id, string $path, array $assoc ): string {
+		$post = $id ? get_post( $id ) : null;
+		if ( ! $post || DocumentType::POST_TYPE !== $post->post_type ) {
+			/* translators: %s: the ID as given. */
+			return sprintf( __( 'Document %s does not exist.', 'performant-document-library' ), $id );
+		}
+		if ( 'trash' === $post->post_status ) {
+			/* translators: %d: document ID. */
+			return sprintf( __( 'Document %d is in the trash. Restore it first.', 'performant-document-library' ), $id );
+		}
+		if ( '' === $path || ! file_exists( $path ) ) {
+			/* translators: %s: the path as given. */
+			return sprintf( __( 'No such file: %s', 'performant-document-library' ), $path );
+		}
+		if ( isset( $assoc['date'] ) && ! self::is_date( (string) $assoc['date'] ) ) {
+			return __( 'The --date must be a real date as YYYY-MM-DD.', 'performant-document-library' );
+		}
+		return '';
+	}
+
+	/**
+	 * Whether the text is YYYY-MM-DD and a real date.
+	 *
+	 * @param string $date Date text.
+	 */
+	private static function is_date( string $date ): bool {
+		return 1 === preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $date, $m ) && checkdate( (int) $m[2], (int) $m[3], (int) $m[1] );
+	}
+}
