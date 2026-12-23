@@ -8,7 +8,7 @@ const PLUGIN = 'performant-document-library/performant-document-library';
 
 type Entry = { key: string; label: string };
 
-const OURS: Entry[] = [];
+const OURS: Entry[] = [ { key: 'upload.php → upload.php?page=performant-document-library', label: 'Document Library' } ];
 
 async function menuSnapshot( page: Page ): Promise< Entry[] > {
 	await page.goto( '/wp-admin/index.php' );
