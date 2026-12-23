@@ -3,7 +3,7 @@ import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { request as playwrightRequest } from '@playwright/test';
 import { setPluginStatus } from './utils/main-flow';
 import { submitLoginForm } from './utils/login';
-import { fixtureDocs, loadSmallFixture, makeSubscriber, removeSubscriber, SUBSCRIBER } from './utils/fixture';
+import { clearSmallFixture, fixtureDocs, loadSmallFixture, makeSubscriber, removeSubscriber, SUBSCRIBER } from './utils/fixture';
 
 // SPEC F2, Must never 2: the stable link in a real browser and web server. PHPUnit's DownloadTest covers every line of the table.
 test.describe( 'The stable link', () => {
@@ -13,7 +13,10 @@ test.describe( 'The stable link', () => {
 		makeSubscriber();
 	} );
 
-	test.afterAll( () => removeSubscriber() );
+	test.afterAll( () => {
+		removeSubscriber();
+		clearSmallFixture();
+	} );
 
 	test( 'serves, redirects and refuses as F2 says', async ( { baseURL, browser } ) => {
 		const docs = fixtureDocs();

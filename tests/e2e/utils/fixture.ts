@@ -5,6 +5,11 @@ export function loadSmallFixture(): void {
 	wpCli( 'eval-file wp-content/plugins/performant-document-library/tests/fixtures/documents/load.php small' );
 }
 
+/** Delete every document (and with it the version rows and files), so specs that run later start from an empty library. */
+export function clearSmallFixture(): void {
+	testsCli( `wp eval 'require "wp-content/plugins/performant-document-library/tests/fixtures/documents/load.php"; perfdocs_fixture_clear();'` );
+}
+
 export type FixtureDoc = {
 	id: number;
 	title: string;
