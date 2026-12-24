@@ -83,8 +83,14 @@ test.describe( 'Library with JavaScript', () => {
 		await page.getByLabel( 'All categories' ).selectOption( { label: 'Pumps' } );
 		await expect( page ).toHaveURL( /dl_cat=/ );
 		await expect( page.locator( '.perfdocs-results' ) ).not.toHaveAttribute( 'aria-busy', 'true' );
+		// Pumps holds 20 of the 38 documents here: the count and rows must be the filtered ones, not only the address.
+		await expect( page.locator( '.perfdocs-count' ) ).toHaveText( 'Showing 1–10 of 20 documents' );
+		await expect( page.locator( '.perfdocs-table tbody tr' ) ).toHaveCount( 10 );
+		const firstBefore = ( await page.locator( '.perfdocs-table tbody tr' ).first().textContent() )?.trim() ?? '';
 		await page.getByRole( 'link', { name: 'Next' } ).click();
 		await expect( page ).toHaveURL( /dl_page=2/ );
+		await expect( page.locator( '.perfdocs-count' ) ).toHaveText( 'Showing 11–20 of 20 documents' );
+		await expect.poll( async () => ( await page.locator( '.perfdocs-table tbody tr' ).first().textContent() )?.trim() ).not.toBe( firstBefore );
 		expect( await page.evaluate( () => ( window as any ).perfdocsMarker ) ).toBe( 1 );
 	} );
 
