@@ -32,6 +32,14 @@ function adminPaths( docs: FixtureDoc[] ): string[] {
 	];
 }
 
+// The answer to a request for one exact path (and, with `nonce`, one that carries a REST nonce).
+function answer( log: RecordedResponse[], pathname: string, nonce = false ): RecordedResponse | undefined {
+	return log.find( ( response ) => {
+		const url = new URL( response.url );
+		return url.pathname === pathname && ( nonce ? url.searchParams.has( '_wpnonce' ) : '' === url.search );
+	} );
+}
+
 function fragments( names: string[] ): string[] {
 	return names.map( ( name ) => ( name.match( /[0-9a-f]{32}/i ) ?? [ '' ] )[ 0 ].toLowerCase() ).filter( Boolean );
 }
@@ -80,7 +88,9 @@ async function recordAs( browser: Browser, who: 'visitor' | 'subscriber' | 'admi
 	}
 	const list = paths( docs, await sitemaps( baseURL ), library );
 	if ( 'administrator' === who ) {
-		list.push( ...adminPaths( docs ) );
+		// Our REST status answers its body only to a request with a REST nonce (src/Rest.php can_manage()).
+		const nonce = await ( await context.request.get( '/wp-admin/admin-ajax.php?action=rest-nonce' ) ).text();
+		list.push( ...adminPaths( docs ), `/wp-json/performant-docs/v1/status?_wpnonce=${ nonce }` );
 	}
 	const log = await visit( context, list );
 	await context.close();
@@ -117,6 +127,17 @@ test.describe( 'Leak test: no stored name in any response (Must never 1)', () =>
 		clearSmallFixture();
 	} );
 
+	test( 'the leak check finds a stored name', () => {
+		const parts = fragments( labStoredNames() );
+		expect( parts.length ).toBeGreaterThan( 0 );
+		const inBody: RecordedResponse = { url: 'synthetic/body', status: 200, headers: {}, body: `<p>${ parts[ 0 ] }</p>` };
+		const inRedirect: RecordedResponse = { url: 'synthetic/redirect', status: 302, headers: { location: '/wp-content/uploads/performant-document-library/x.pdf' }, body: '' };
+		expect( leaks( [ inBody, inRedirect ], parts ) ).toEqual( [
+			`synthetic/body shows ${ parts[ 0 ] }`,
+			'synthetic/redirect redirects to /wp-content/uploads/performant-document-library/x.pdf',
+		] );
+	} );
+
 	test( 'a stored file answers 403 when requested directly', async ( { baseURL } ) => {
 		const names = labStoredNames();
 		expect( names.length, 'the lab noted the fixture\'s stored names' ).toBeGreaterThan( 0 );
@@ -135,6 +156,13 @@ test.describe( 'Leak test: no stored name in any response (Must never 1)', () =>
 			const adminState = process.env.STORAGE_STATE_PATH;
 			const log = await recordAs( browser, who, baseURL!, fixtureDocs(), adminState, library );
 			expect( log.length ).toBeGreaterThan( 10 );
+			expect( answer( log, '/wp-json/performant-docs/v1/documents' )?.status, 'the documents answer' ).toBe( 200 );
+			if ( 'administrator' === who ) {
+				expect( answer( log, '/wp-json/performant-docs/v1/status', true )?.status, 'the status answer, with a nonce' ).toBe( 200 );
+				expect( log.find( ( response ) => response.url.includes( 'site-health.php?tab=debug' ) )?.body, 'the Site Health debug tab' ).toContain( 'health-check-accordion-block-performant-document-library' );
+			} else {
+				expect( answer( log, '/wp-json/performant-docs/v1/status' )?.status, 'the status answer' ).toBe( 401 );
+			}
 			expect( leaks( log, parts ) ).toEqual( [] );
 			testInfo.annotations.push( { type: 'responses', description: String( log.length ) } );
 		} );
