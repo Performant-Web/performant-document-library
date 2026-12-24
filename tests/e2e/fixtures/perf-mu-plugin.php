@@ -7,7 +7,7 @@
  * the browser's other page loads and WP-CLI calls in between leave no trace.
  *
  * For each measured request it adds one sample to wp-content/perfdocs-perf.json, an object keyed by
- * the request URI: { "<uri>": [ { queries, query_ms, memory, total_ms }, … ] }. The sample is taken
+ * the request URI: { "<uri>": [ { queries, ours, query_ms, memory, total_ms }, … ] }. The sample is taken
  * after every shutdown callback (the plugin's INSERT included), so the plugin's whole cost counts.
  *
  * @package Performant\DocumentLibrary
@@ -38,12 +38,18 @@ add_action(
 function perfdocs_perf_record(): void {
 	global $wpdb;
 	$query_seconds = 0.0;
+	$ours          = 0;
 	foreach ( (array) $wpdb->queries as $query ) {
 		$query_seconds += (float) ( $query[1] ?? 0 );
+		// SPEC §10: queries of ours are those whose caller stack (index 2) names our namespace.
+		if ( str_contains( (string) ( $query[2] ?? '' ), 'Performant\\DocumentLibrary\\' ) ) {
+			++$ours;
+		}
 	}
 	$start  = (float) ( $_SERVER['REQUEST_TIME_FLOAT'] ?? microtime( true ) );
 	$sample = array(
 		'queries'  => (int) $wpdb->num_queries,
+		'ours'     => $ours,
 		'query_ms' => round( $query_seconds * 1000, 3 ),
 		'memory'   => memory_get_peak_usage(),
 		'total_ms' => round( ( microtime( true ) - $start ) * 1000, 3 ),
