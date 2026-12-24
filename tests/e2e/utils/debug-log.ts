@@ -115,3 +115,17 @@ export function securityProbe( action: 'on' | 'off' ): void {
 			: 'rm -f wp-content/mu-plugins/perfdocs-security-probe.php'
 	);
 }
+
+/**
+ * Test-only: the site language set to German with a one-string translation
+ * (tests/e2e/fixtures/performant-document-library-de_DE.l10n.php), or back to English with the file removed.
+ */
+export function siteLanguage( locale: 'de_DE' | 'en_US' ): void {
+	// WordPress accepts a site language only if core has a translation file for it: the same file stands in.
+	const fixture = 'wp-content/plugins/performant-document-library/tests/e2e/fixtures/performant-document-library-de_DE.l10n.php';
+	testsCli(
+		locale === 'de_DE'
+			? `mkdir -p wp-content/languages/plugins && cp ${ fixture } wp-content/languages/plugins/ && cp ${ fixture } wp-content/languages/de_DE.l10n.php && wp option update WPLANG de_DE`
+			: "wp option update WPLANG '' && rm -f wp-content/languages/plugins/performant-document-library-de_DE.l10n.php wp-content/languages/de_DE.l10n.php"
+	);
+}
