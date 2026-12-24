@@ -20,7 +20,14 @@ test.describe( 'Document Library screen', () => {
 	} );
 
 	test( 'refuses a subscriber and sends a visitor to log in', async ( { browser, requestUtils, baseURL } ) => {
-		const login = `sub${ Date.now() }`;
+		const login = 'perfdocs-screen-subscriber';
+		// A failed earlier run may have left the user behind.
+		const stale = await requestUtils.rest( { method: 'GET', path: '/wp/v2/users', params: { search: login, context: 'edit' } } );
+		for ( const old of stale ) {
+			if ( old.username === login ) {
+				await requestUtils.rest( { method: 'DELETE', path: `/wp/v2/users/${ old.id }`, params: { force: true, reassign: 1 } } );
+			}
+		}
 		const user = await requestUtils.rest( {
 			method: 'POST',
 			path: '/wp/v2/users',
