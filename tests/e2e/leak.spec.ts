@@ -7,20 +7,26 @@ import { setPluginStatus } from './utils/main-flow';
 import { submitLoginForm } from './utils/login';
 import { clearSmallFixture, fixtureDocs, getPermalinks, loadSmallFixture, makeSubscriber, removeSubscriber, setPermalinks, SUBSCRIBER, type FixtureDoc } from './utils/fixture';
 
-// SPEC Must never 1 and §12: no response of ours shows a stored file's own address. The surfaces that exist
-// today are listed here; each later issue that adds one named in Must never 1 (the library page, both REST
-// routes, Copy diagnostics, Site Health, our WP-CLI commands) adds it to `paths()`.
-function paths( docs: FixtureDoc[], sitemaps: string[] ): string[] {
-	const list = [ '/', '/feed/', '/wp-sitemap.xml', ...sitemaps ];
+// SPEC Must never 1 and §12: no response of ours shows a stored file's own address. Every surface named in
+// Must never 1 is listed here: the library page (with its search and page links), both REST routes, our screen's
+// Copy diagnostics, Site Health, and our WP-CLI commands (in the WP-CLI test below).
+function paths( docs: FixtureDoc[], sitemaps: string[], library: string[] ): string[] {
+	const list = [ '/', '/feed/', '/wp-sitemap.xml', ...sitemaps, ...library ];
+	list.push( '/wp-json/performant-docs/v1/documents', '/wp-json/performant-docs/v1/status' );
+	list.push( '/wp-admin/upload.php?page=performant-document-library', '/wp-admin/site-health.php?tab=debug' );
 	for ( const doc of docs ) {
 		list.push( `/?perfdocs_doc=${ doc.id }`, `/?perfdocs_doc=${ doc.id }&v=1`, `/?perfdocs_doc=${ doc.id }&view=1` );
 	}
 	return list;
 }
 
+// The library page as a visitor sees it: its search and its second page, each a page address of its own.
+function libraryPaths( pagePath: string ): string[] {
+	return [ pagePath, `${ pagePath }?dl_s=ab-1234`, `${ pagePath }?dl_page=2` ];
+}
+
 function adminPaths( docs: FixtureDoc[] ): string[] {
 	return [
-		'/wp-admin/upload.php?page=performant-document-library',
 		'/wp-admin/edit.php?post_type=perfdocs_doc',
 		...docs.map( ( doc ) => `/wp-admin/post.php?post=${ doc.id }&action=edit` ),
 	];
@@ -64,7 +70,7 @@ async function sitemaps( baseURL: string ): Promise< string[] > {
 	return [ ...index.matchAll( /<loc>([^<]+)<\/loc>/g ) ].map( ( match ) => new URL( match[ 1 ] ).pathname + new URL( match[ 1 ] ).search );
 }
 
-async function recordAs( browser: Browser, who: 'visitor' | 'subscriber' | 'administrator', baseURL: string, docs: FixtureDoc[], adminState: string | undefined ): Promise< RecordedResponse[] > {
+async function recordAs( browser: Browser, who: 'visitor' | 'subscriber' | 'administrator', baseURL: string, docs: FixtureDoc[], adminState: string | undefined, library: string[] ): Promise< RecordedResponse[] > {
 	const options = { baseURL, storageState: 'administrator' === who ? adminState : undefined };
 	const context = await browser.newContext( options );
 	if ( 'subscriber' === who ) {
@@ -72,7 +78,7 @@ async function recordAs( browser: Browser, who: 'visitor' | 'subscriber' | 'admi
 		await submitLoginForm( page, SUBSCRIBER.login, SUBSCRIBER.password );
 		await page.close();
 	}
-	const list = paths( docs, await sitemaps( baseURL ) );
+	const list = paths( docs, await sitemaps( baseURL ), library );
 	if ( 'administrator' === who ) {
 		list.push( ...adminPaths( docs ) );
 	}
@@ -83,6 +89,8 @@ async function recordAs( browser: Browser, who: 'visitor' | 'subscriber' | 'admi
 
 test.describe( 'Leak test: no stored name in any response (Must never 1)', () => {
 	let permalinks = '';
+	let library: string[] = [];
+	let libraryId = 0;
 
 	test.beforeAll( async ( { requestUtils } ) => {
 		await setPluginStatus( requestUtils, 'active' );
@@ -90,9 +98,19 @@ test.describe( 'Leak test: no stored name in any response (Must never 1)', () =>
 		lab( 'on' );
 		loadSmallFixture();
 		makeSubscriber();
+		const page = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/pages',
+			data: { title: 'Leak library', status: 'publish', content: '<!-- wp:performant/document-library /-->' },
+		} );
+		libraryId = page.id;
+		library = libraryPaths( new URL( page.link ).pathname );
 	} );
 
-	test.afterAll( () => {
+	test.afterAll( async ( { requestUtils } ) => {
+		if ( libraryId ) {
+			await requestUtils.rest( { method: 'DELETE', path: `/wp/v2/pages/${ libraryId }`, params: { force: true } } );
+		}
 		lab( 'off' );
 		removeSubscriber();
 		setPermalinks( permalinks );
@@ -115,7 +133,7 @@ test.describe( 'Leak test: no stored name in any response (Must never 1)', () =>
 			const parts = fragments( labStoredNames() );
 			expect( parts.length ).toBeGreaterThan( 0 );
 			const adminState = process.env.STORAGE_STATE_PATH;
-			const log = await recordAs( browser, who, baseURL!, fixtureDocs(), adminState );
+			const log = await recordAs( browser, who, baseURL!, fixtureDocs(), adminState, library );
 			expect( log.length ).toBeGreaterThan( 10 );
 			expect( leaks( log, parts ) ).toEqual( [] );
 			testInfo.annotations.push( { type: 'responses', description: String( log.length ) } );
@@ -127,5 +145,9 @@ test.describe( 'Leak test: no stored name in any response (Must never 1)', () =>
 		const out = wpCli( 'post list --post_type=perfdocs_doc --post_status=any --fields=ID,post_title,post_excerpt' );
 		expect( out ).toContain( 'Series A pump datasheet' );
 		expect( leaks( [ { url: 'wp post list', status: 200, headers: {}, body: out } ], parts ) ).toEqual( [] );
+		for ( const command of [ 'performant-docs list --format=json', 'performant-docs verify', 'performant-docs protection' ] ) {
+			const output = wpCli( command );
+			expect( leaks( [ { url: `wp ${ command }`, status: 200, headers: {}, body: output } ], parts ), command ).toEqual( [] );
+		}
 	} );
 } );
