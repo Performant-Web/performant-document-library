@@ -51,4 +51,14 @@ class AssetsTest extends WP_UnitTestCase {
 			sprintf( '%s is %d bytes gzipped; the SPEC §10 budget is %d.', $relative, strlen( $gzipped ), self::BUDGET )
 		);
 	}
+
+	/**
+	 * On the narrow-screen card an empty cell is hidden, so its column name isn't shown alone (SPEC F4).
+	 */
+	public function test_card_hides_empty_cells() {
+		$css = (string) file_get_contents( PERFDOCS_DIR . '/assets/library.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$this->assertSame( 1, preg_match( '/@media \\(max-width:599px\\)\\{(.*?)\\n\\}/s', $css, $block ) );
+		$this->assertStringContainsString( '.perfdocs-library .perfdocs-table td:empty{display:none}', $block[1] );
+		$this->assertStringNotContainsString( 'td:empty', str_replace( $block[0], '', $css ) );
+	}
 }

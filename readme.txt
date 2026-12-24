@@ -105,3 +105,4 @@ This plugin connects to no outside service and sends nothing to us or anyone els
 * Fix: a backslash in a document's description is kept as typed (it was lost on save).
 * Fix: the library's Clear link keeps the page's own address (on plain permalinks it went to the front page), and removing a label with the `perfdocs_labels` filter no longer causes a PHP notice.
 * Fix: a crafted upload form whose fields are arrays is refused as "didn't finish", without a PHP warning.
+* Fix: on a phone, a library card no longer shows a column name such as "Categories" or "Type" with nothing under it.
