@@ -107,8 +107,9 @@ class Store {
 	 * @param string $name A stored name.
 	 */
 	public static function is_valid_name( string $name ): bool {
-		return 1 === preg_match( '/^[0-9a-f]{32}\.bin$/', $name )
-			|| 1 === preg_match( '/^probe-[0-9a-f]{32}\.txt$/', $name );
+		// D: `$` must not match before a trailing newline, or "<name>\n" would pass as a name we made.
+		return 1 === preg_match( '/^[0-9a-f]{32}\.bin$/D', $name )
+			|| 1 === preg_match( '/^probe-[0-9a-f]{32}\.txt$/D', $name );
 	}
 
 	/**
