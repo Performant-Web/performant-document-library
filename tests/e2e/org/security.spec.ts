@@ -16,10 +16,12 @@ const REST: string[] = [
 const AJAX: string[] = [];
 const ADMIN_POST: string[] = [
 	'admin_post_nopriv_perfdocs_bulk_add',
+	'admin_post_nopriv_perfdocs_check_protection',
 	'admin_post_nopriv_perfdocs_keep_data',
 	'admin_post_nopriv_perfdocs_make_current',
 	'admin_post_nopriv_perfdocs_remove_version',
 	'admin_post_perfdocs_bulk_add',
+	'admin_post_perfdocs_check_protection',
 	'admin_post_perfdocs_keep_data',
 	'admin_post_perfdocs_make_current',
 	'admin_post_perfdocs_remove_version',
