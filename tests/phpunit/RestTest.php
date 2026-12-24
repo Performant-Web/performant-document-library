@@ -7,7 +7,9 @@
 
 namespace Performant\DocumentLibrary\Tests;
 
+use Performant\DocumentLibrary\Counter;
 use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\Status;
 use Performant\DocumentLibrary\Versions;
 use WP_REST_Request;
 use WP_UnitTestCase;
@@ -138,7 +140,8 @@ class RestTest extends WP_UnitTestCase {
 			),
 			$data['counts']
 		);
-		$this->assertSame( Versions::total_downloads(), $data['downloads'] );
+		$this->assertSame( 0, $data['downloads'] );
+		$this->assertSame( 'green', $data['header']['colour'] );
 		$this->assertSame(
 			array(
 				'state'   => 'unchecked',
@@ -149,6 +152,33 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $data['missing'] );
 		$this->assertSame( array(), $data['header']['links'] );
 		$this->assertSame( 0, preg_match( '/[0-9a-f]{32}/', (string) wp_json_encode( $data ) ) );
+	}
+
+	public function test_status_counts_downloads_and_missing() {
+		$ids = perfdocs_fixture_small();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$current = Versions::current( $ids['series_a_datasheet'] );
+		for ( $i = 0; $i < 3; $i++ ) {
+			Counter::count( $ids['series_a_datasheet'], (int) $current->id );
+		}
+		$data = $this->status()->get_data();
+		$this->assertSame( 3, $data['downloads'] );
+		$this->assertSame( 'green', $data['header']['colour'] );
+
+		$this->assertTrue( Status::add_missing( (int) $current->id ) );
+		$data = $this->status()->get_data();
+		$this->assertSame( 1, $data['missing'] );
+		$this->assertSame( 'amber', $data['header']['colour'] );
+
+		$json = (string) wp_json_encode( $data );
+		$this->assertSame( 0, preg_match( '/[0-9a-f]{32}/', $json ) );
+		foreach ( perfdocs_fixture_plan() as $doc ) {
+			foreach ( $doc[6] as $version ) {
+				// The JSON-escaped form of the name, so quotes and non-ASCII match what would be sent.
+				$needle = trim( (string) wp_json_encode( $version[1], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ), '"' );
+				$this->assertStringNotContainsString( $needle, $json );
+			}
+		}
 	}
 
 	public function test_status_downloads_is_null_when_the_sum_fails() {
