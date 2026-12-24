@@ -9,6 +9,8 @@
  *   `/performant-document-library/probe-`: 200 with the probe file's own content, 403, or a transport error.
  * - rest_refuse_logged_out: true makes a logged-out request under `/performant-docs/` fail with 403.
  * - fail_query: a substring; a query on the versions table containing it becomes a query on a missing table.
+ * - memory_limit: a PHP size such as '64M'; a stable-link request (its query has perfdocs_doc) runs under it. The
+ *   request's answer carries X-Perfdocs-Lab-Memory-Limit, the limit in force, so the spec can check it.
  *
  * Helpers for `wp eval` (the privacy and permissions specs): perfdocs_lab_snapshot() and perfdocs_lab_find().
  *
@@ -119,6 +121,21 @@ function perfdocs_lab_rest_dispatch( $result, $server, $request ) {
 }
 
 /**
+ * Lower PHP's memory limit for a stable-link request, when the switch says so. Runs at mu-plugin load, before
+ * init, so Front\Download runs under the limit (SPEC §10, §15.2). Test-only: tests/ never ships.
+ */
+function perfdocs_lab_memory_limit(): void {
+	if ( ! isset( $_GET['perfdocs_doc'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		return;
+	}
+	$limit = (string) perfdocs_lab_switch( 'memory_limit' );
+	if ( '' !== $limit ) {
+		ini_set( 'memory_limit', $limit ); // phpcs:ignore WordPress.PHP.IniSet.memory_limit_Disallowed
+	}
+	header( 'X-Perfdocs-Lab-Memory-Limit: ' . ini_get( 'memory_limit' ) );
+}
+
+/**
  * Make a chosen query on the versions table fail.
  *
  * @param string $sql Query.
@@ -214,4 +231,5 @@ function perfdocs_lab_find( array $needles ): array {
 
 if ( ! defined( 'PERFDOCS_LAB_MANUAL' ) ) {
 	perfdocs_lab_hooks( true );
+	perfdocs_lab_memory_limit();
 }

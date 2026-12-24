@@ -20,6 +20,7 @@ export type LabSwitches = {
 	probe?: 'open' | 'blocked' | 'error' | '';
 	rest_refuse_logged_out?: boolean;
 	fail_query?: string;
+	memory_limit?: string;
 };
 
 /** Set the lab's switches (all of them: a key left out is off). */
