@@ -20,6 +20,13 @@ require_once dirname( __DIR__ ) . '/e2e/fixtures/document-library-lab.php';
  */
 class VersionsTest extends WP_UnitTestCase {
 
+	/**
+	 * The 'query' callbacks this test added, so tear_down() removes only those.
+	 *
+	 * @var callable[]
+	 */
+	private array $query_filters = array();
+
 	public function set_up() {
 		parent::set_up();
 		$GLOBALS['wpdb']->suppress_errors( true );
@@ -31,9 +38,25 @@ class VersionsTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down() {
-		remove_all_filters( 'query' );
+		foreach ( $this->query_filters as $callback ) {
+			remove_filter( 'query', $callback );
+		}
+		$this->query_filters = array();
 		$this->drop();
+		// Put back what set_up() removed, so the suite's later tests see it as it was.
+		add_filter( 'query', array( $this, '_create_temporary_tables' ) );
+		add_filter( 'query', array( $this, '_drop_temporary_tables' ) );
 		parent::tear_down();
+	}
+
+	/**
+	 * Add a 'query' filter and remember it for tear_down().
+	 *
+	 * @param callable $callback The filter callback.
+	 */
+	private function add_query_filter( callable $callback ): void {
+		$this->query_filters[] = $callback;
+		add_filter( 'query', $callback );
 	}
 
 	private function drop() {
@@ -159,8 +182,7 @@ class VersionsTest extends WP_UnitTestCase {
 	}
 
 	public function test_reads_fail_loudly_when_the_select_breaks() {
-		add_filter(
-			'query',
+		$this->add_query_filter(
 			static function ( $sql ) {
 				return 0 === strpos( ltrim( $sql ), 'SELECT' ) ? 'SELECT broken FROM nowhere_perfdocs' : $sql;
 			}
@@ -207,8 +229,7 @@ class VersionsTest extends WP_UnitTestCase {
 	}
 
 	public function test_most_downloaded_reports_a_broken_read() {
-		add_filter(
-			'query',
+		$this->add_query_filter(
 			static function ( $sql ) {
 				return str_contains( $sql, 'HAVING' ) ? 'SELECT * FROM perfdocs_no_such_table' : $sql;
 			}
