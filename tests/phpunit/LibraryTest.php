@@ -82,6 +82,20 @@ class LibraryTest extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '#data-label="File">PDF, [0-9.]+ [A-Z]*B</td>#', $html );
 	}
 
+	public function test_empty_cells_have_nothing_inside() {
+		$ids = perfdocs_fixture_small();
+		wp_set_object_terms( $ids['valves_manual'], array(), DocumentType::CATEGORY );
+		wp_set_object_terms( $ids['valves_manual'], array(), DocumentType::TYPE );
+		clean_post_cache( $ids['valves_manual'] );
+		$html = $this->html( array( 'columns' => 'category,type' ) );
+		$this->assertSame( 1, preg_match( '#<tr><td data-label="Title">Valve manual.*?</tr>#s', $html, $row ) );
+		$this->assertStringContainsString( '<td data-label="Categories"></td>', $row[0] );
+		$this->assertStringContainsString( '<td data-label="Type"></td>', $row[0] );
+		$this->assertSame( 1, preg_match( '#<tr><td data-label="Title">Valve drawing.*?</tr>#s', $html, $full ) );
+		$this->assertStringContainsString( '<td data-label="Categories">Valves</td>', $full[0] );
+		$this->assertStringContainsString( '<td data-label="Type">Spec sheet</td>', $full[0] );
+	}
+
 	public function test_open_in_browser() {
 		perfdocs_fixture_small();
 		$html = $this->html( array( 'open_in_browser' => '1' ) );

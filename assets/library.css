@@ -13,6 +13,7 @@
 .perfdocs-library .perfdocs-table thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 .perfdocs-library .perfdocs-table tr{margin-bottom:1em;border:1px solid color-mix(in srgb,currentColor 20%,transparent)}
 .perfdocs-library .perfdocs-table td{border-bottom:0}
+.perfdocs-library .perfdocs-table td:empty{display:none}
 .perfdocs-library .perfdocs-table td::before{content:attr(data-label);display:block;font-weight:600;font-size:.85em;opacity:.7}
 .perfdocs-library .perfdocs-form,.perfdocs-library .perfdocs-field{display:block}
 .perfdocs-library .perfdocs-field{margin-bottom:.5em}
