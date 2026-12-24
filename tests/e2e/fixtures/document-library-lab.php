@@ -10,6 +10,8 @@
  * - rest_refuse_logged_out: true makes a logged-out request under `/performant-docs/` fail with 403.
  * - fail_query: a substring; a query on the versions table containing it becomes a query on a missing table.
  *
+ * Helpers for `wp eval` (the privacy and permissions specs): perfdocs_lab_snapshot() and perfdocs_lab_find().
+ *
  * Every stored name a new version gets is appended to wp-content/perfdocs-lab-names.txt (a file, so the
  * names are never in the database the privacy test diffs).
  *
@@ -150,6 +152,64 @@ function perfdocs_lab_note_name( $doc_id, $version_id ) {
 	if ( is_string( $name ) && '' !== $name ) {
 		file_put_contents( WP_CONTENT_DIR . '/perfdocs-lab-names.txt', $name . "\n", FILE_APPEND ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
 	}
+}
+
+/**
+ * The database as the privacy and permissions specs compare it: every table's row count, the value of every
+ * option whose name starts `perfdocs_` (except the lab's own switches), and every version row.
+ *
+ * @return array<string, mixed>
+ */
+function perfdocs_lab_snapshot(): array {
+	global $wpdb;
+	$tables = array();
+	foreach ( (array) $wpdb->get_col( 'SHOW TABLES' ) as $table ) { // phpcs:ignore WordPress.DB
+		$tables[ $table ] = (int) $wpdb->get_var( 'SELECT COUNT(*) FROM `' . esc_sql( $table ) . '`' ); // phpcs:ignore WordPress.DB
+	}
+	$options = array();
+	$rows    = $wpdb->get_results( $wpdb->prepare( "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_name", $wpdb->esc_like( 'perfdocs_' ) . '%' ), ARRAY_A ); // phpcs:ignore WordPress.DB
+	foreach ( $rows as $row ) {
+		if ( 'perfdocs_lab' !== $row['option_name'] ) {
+			$options[ $row['option_name'] ] = $row['option_value'];
+		}
+	}
+	$versions = (array) $wpdb->get_results( 'SELECT * FROM `' . $wpdb->prefix . 'perfdocs_versions` ORDER BY id', ARRAY_A ); // phpcs:ignore WordPress.DB
+	return array(
+		'tables'   => $tables,
+		'options'  => $options,
+		'versions' => $versions,
+	);
+}
+
+/**
+ * Where any of the needles is stored: in an option, postmeta, usermeta or our versions table.
+ *
+ * @param string[] $needles Strings such as a user agent or an IP address.
+ * @return string[] One line per place, empty when nothing holds them.
+ */
+function perfdocs_lab_find( array $needles ): array {
+	global $wpdb;
+	$found   = array();
+	$columns = array(
+		$wpdb->options  => array( 'option_name', 'option_value' ),
+		$wpdb->postmeta => array( 'meta_key', 'meta_value' ),
+		$wpdb->usermeta => array( 'meta_key', 'meta_value' ),
+	);
+	$versions             = $wpdb->prefix . 'perfdocs_versions';
+	$columns[ $versions ] = array( 'label', 'note', 'file_name', 'stored_name', 'ext', 'mime', 'sha256' );
+	foreach ( $columns as $table => $names ) {
+		foreach ( $names as $column ) {
+			foreach ( $needles as $needle ) {
+				// Core keeps a login's IP address and user agent in the user's session_tokens; that is not ours.
+				$skip  = $wpdb->usermeta === $table ? " AND meta_key <> 'session_tokens'" : '';
+				$count = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM `' . $table . '` WHERE `' . $column . '` LIKE %s' . $skip, '%' . $wpdb->esc_like( $needle ) . '%' ) ); // phpcs:ignore WordPress.DB
+				if ( $count ) {
+					$found[] = "{$table}.{$column} holds {$needle} ({$count})";
+				}
+			}
+		}
+	}
+	return $found;
 }
 
 if ( ! defined( 'PERFDOCS_LAB_MANUAL' ) ) {
