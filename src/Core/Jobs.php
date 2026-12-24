@@ -100,6 +100,7 @@ final class Jobs {
 		$entry = $state[ $name ] ?? array();
 		$lock  = (int) ( $entry['lock'] ?? 0 );
 
+		// A run blocked by the lock queues no follow-up: the next daily event resumes the job.
 		if ( time() - $lock < 3 * $job['time_limit'] ) {
 			return;
 		}
