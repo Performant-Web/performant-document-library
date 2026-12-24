@@ -19,12 +19,24 @@ class StoreTest extends WP_UnitTestCase {
 
 	const HTACCESS = "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n";
 
+	/**
+	 * The uploads base the store is pointed at in one test, or null.
+	 *
+	 * @var string|null
+	 */
+	private $uploads_base = null;
+
 	public function set_up() {
 		parent::set_up();
 		$this->wipe();
 	}
 
 	public function tear_down() {
+		remove_filter( 'upload_dir', array( $this, 'use_uploads_base' ) );
+		if ( null !== $this->uploads_base ) {
+			unlink( $this->uploads_base );
+			$this->uploads_base = null;
+		}
 		$this->wipe();
 		parent::tear_down();
 	}
@@ -67,12 +79,21 @@ class StoreTest extends WP_UnitTestCase {
 		$this->assertSame( self::HTACCESS, file_get_contents( Store::dir() . '/.htaccess' ) );
 	}
 
+	/**
+	 * Point the store under a regular file, so the folder can't be created for any user, root included.
+	 */
+	private function store_under_a_file() {
+		$this->uploads_base = wp_tempnam( 'blocker' );
+		add_filter( 'upload_dir', array( $this, 'use_uploads_base' ) );
+	}
+
+	public function use_uploads_base( $dirs ) {
+		$dirs['basedir'] = $this->uploads_base;
+		return $dirs;
+	}
+
 	public function test_unwritable_folder_fails_ensure_and_put() {
-		if ( function_exists( 'posix_geteuid' ) && 0 === posix_geteuid() ) {
-			$this->markTestSkipped( 'Running as root.' );
-		}
-		Store::ensure();
-		chmod( Store::dir(), 0555 );
+		$this->store_under_a_file();
 		$this->assertFalse( Store::ensure() );
 		$result = Store::put( $this->source(), 'copy' );
 		$this->assertWPError( $result );
@@ -114,6 +135,23 @@ class StoreTest extends WP_UnitTestCase {
 		$this->assertFileExists( Store::dir() . '/index.php' );
 		$this->assertFileExists( Store::dir() . '/notes.txt' );
 		$this->assertFileExists( Store::dir() . '/' . $upper );
+	}
+
+	public function test_names_with_a_trailing_newline_are_not_valid() {
+		$hex = str_repeat( 'a1', 16 );
+		$this->assertFalse( Store::is_valid_name( $hex . ".bin\n" ) );
+		$this->assertFalse( Store::is_valid_name( 'probe-' . $hex . ".txt\n" ) );
+	}
+
+	public function test_delete_keeps_a_file_named_with_a_trailing_newline() {
+		Store::ensure();
+		$hex   = str_repeat( 'a1', 16 );
+		$names = array( $hex . ".bin\n", 'probe-' . $hex . ".txt\n" );
+		foreach ( $names as $name ) {
+			file_put_contents( Store::dir() . '/' . $name, 'x' );
+			$this->assertFalse( Store::delete( $name ), $name );
+			$this->assertFileExists( Store::dir() . '/' . $name );
+		}
 	}
 
 	public function test_delete_removes_a_valid_bin_and_a_probe() {
