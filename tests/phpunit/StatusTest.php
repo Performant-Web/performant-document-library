@@ -175,10 +175,6 @@ class StatusTest extends WP_UnitTestCase {
 		$this->assertSame( "The daily clean-up deleted nothing on $date: $reason. No file will be deleted until the table can be read and matches the documents again. Restore the plugin's table from a backup, or ask your host.", $header['text'] );
 	}
 
-	public function one() {
-		return 1;
-	}
-
 	public function held_reasons(): array {
 		return array(
 			array( 'table_missing', "the plugin's table is missing" ),
@@ -212,9 +208,14 @@ class StatusTest extends WP_UnitTestCase {
 
 	public function test_cap_line() {
 		$this->doc();
-		add_filter( 'perfdocs_max_documents', array( $this, 'one' ) );
-		$header = Status::header();
-		remove_filter( 'perfdocs_max_documents', array( $this, 'one' ) );
+		// A closure, not a helper method: the filter is removed in finally, so a failing assertion cannot leak it into later tests.
+		$one = static fn() => 1;
+		add_filter( 'perfdocs_max_documents', $one );
+		try {
+			$header = Status::header();
+		} finally {
+			remove_filter( 'perfdocs_max_documents', $one );
+		}
 		$this->assertSame( 'amber', $header['colour'] );
 		$this->assertStringContainsString( '1 document is the limit. Trashed documents count until the trash is emptied.', $header['text'] );
 		$this->assertStringContainsString( 'perfdocs_max_documents', $header['text'] );

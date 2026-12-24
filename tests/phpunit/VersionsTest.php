@@ -218,8 +218,10 @@ class VersionsTest extends WP_UnitTestCase {
 		$this->downloads( $trash, 500 );
 		$zero = $this->post( 'publish' );
 		$this->downloads( $zero, 0 );
-		$rows = Versions::most_downloaded();
-		$this->assertCount( 10, $rows );
+		// Ask for more than the 10 the screen shows: a zero-download row sorts last, so it must fall inside the window to prove it is excluded.
+		$rows = Versions::most_downloaded( 50 );
+		$this->assertCount( 13, $rows );
+		$this->assertCount( 10, Versions::most_downloaded() );
 		$this->assertSame( $docs[11], $rows[0]['doc_id'] );
 		$this->assertSame( $tie, $rows[1]['doc_id'] );
 		$this->assertSame( 21, $rows[1]['total'] );
