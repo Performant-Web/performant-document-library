@@ -147,6 +147,47 @@ class JobsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * WP-Cron refuses a single event that duplicates one due within 10 minutes, so each follow-up
+	 * must be queued after wp-cron.php has removed the event that is running.
+	 */
+	public function test_back_to_back_wp_cron_follow_ups_reach_done() {
+		$this->register();
+
+		Jobs::run( 'count' );
+		$this->assertSame( 1, $this->follow_ups(), 'One follow-up after the first batch.' );
+		$this->fire_wp_cron_follow_up();
+
+		$this->assertSame( 1, $this->follow_ups(), 'One follow-up after the second batch.' );
+		$this->fire_wp_cron_follow_up();
+
+		$this->assertSame( 0, $this->follow_ups(), 'No follow-up after the last batch.' );
+		$this->assertSame( 3, $this->calls );
+		$this->assertArrayNotHasKey( 'count', get_option( 'perfdocs_jobs' ) );
+	}
+
+	/**
+	 * Count the queued runs of the job's hook. No daily event is scheduled in these tests.
+	 */
+	private function follow_ups(): int {
+		$count = 0;
+		foreach ( _get_cron_array() as $events ) {
+			$count += isset( $events[ self::HOOK ] ) ? count( $events[ self::HOOK ] ) : 0;
+		}
+		return $count;
+	}
+
+	/**
+	 * Run the due follow-up the way wp-cron.php does: unschedule it first, then fire the hook.
+	 */
+	private function fire_wp_cron_follow_up(): void {
+		$timestamp = wp_next_scheduled( self::HOOK, array( 'continue' ) );
+		$this->assertNotFalse( $timestamp, 'A follow-up is due.' );
+		wp_unschedule_event( $timestamp, self::HOOK, array( 'continue' ) );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- the job's own hook, fired as wp-cron.php does.
+		do_action_ref_array( self::HOOK, array( 'continue' ) );
+	}
+
+	/**
 	 * The Action Scheduler path.
 	 *
 	 * @runInSeparateProcess
