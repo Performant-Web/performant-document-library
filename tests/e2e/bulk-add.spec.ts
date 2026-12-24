@@ -9,6 +9,7 @@ const FIXTURES = `${ process.cwd() }/tests/phpunit/fixtures`;
 // every document id that is not in the baseline taken before each test.
 let baseline = new Set< string >();
 let createdTerm = false;
+let createdChild = false;
 let sentinelId = '';
 
 function documentIds(): string[] {
@@ -22,6 +23,12 @@ test.describe( 'Add several at once', () => {
 		createdTerm = ! testsCli( 'wp term list perfdocs_category --field=name' ).split( '\n' ).includes( 'Pumps' );
 		if ( createdTerm ) {
 			testsCli( 'wp term create perfdocs_category Pumps' );
+		}
+		// A leftover child term under Pumps (from an earlier run on a reused stack) must not break the locator.
+		const pumpsId = testsCli( 'wp term list perfdocs_category --name=Pumps --field=term_id' ).trim();
+		createdChild = ! testsCli( 'wp term list perfdocs_category --field=name' ).split( '\n' ).includes( 'Series A' );
+		if ( createdChild ) {
+			testsCli( `wp term create perfdocs_category "Series A" --parent=${ pumpsId }` );
 		}
 		// Made by no test here: it must survive this spec, and afterAll checks that it does.
 		sentinelId = testsCli( 'wp post create --post_type=perfdocs_doc --post_status=draft --post_title=perfdocs-sentinel --porcelain' ).trim();
@@ -43,6 +50,9 @@ test.describe( 'Add several at once', () => {
 			expect( documentIds() ).toContain( sentinelId );
 		} finally {
 			testsCli( `wp post delete ${ sentinelId } --force` );
+			if ( createdChild ) {
+				testsCli( 'wp term delete perfdocs_category $(wp term list perfdocs_category --name="Series A" --field=term_id)' );
+			}
 			if ( createdTerm ) {
 				testsCli( 'wp term delete perfdocs_category $(wp term list perfdocs_category --name=Pumps --field=term_id)' );
 			}
@@ -55,7 +65,8 @@ test.describe( 'Add several at once', () => {
 			{ name: 'pump-a.pdf', mimeType: 'application/pdf', buffer: readFileSync( `${ FIXTURES }/AB-1234-datasheet.pdf` ) },
 			{ name: 'valve_b.docx', mimeType: 'application/octet-stream', buffer: readFileSync( `${ FIXTURES }/sample.docx` ) },
 		] );
-		await page.locator( '#perfdocs-bulk-add li', { hasText: 'Pumps' } ).locator( 'input[name="tax_input[perfdocs_category][]"]' ).check();
+		// Exact name: a substring match also hits the parent li of a nested child term such as "Series A".
+		await page.locator( '#perfdocs-bulk-add' ).getByRole( 'checkbox', { name: 'Pumps', exact: true } ).check();
 		await page.getByRole( 'button', { name: 'Add files' } ).click();
 		await expect( page.locator( '[data-perfdocs-notice]' ).first() ).toContainText( '2 added, 0 refused.' );
 		await admin.visitAdminPage( 'edit.php', 'post_type=perfdocs_doc&post_status=draft&perfdocs_category=pumps' );
