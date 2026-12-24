@@ -103,10 +103,21 @@ class LifecycleTest extends WP_UnitTestCase {
 
 	public function test_privacy_text_is_added() {
 		set_current_screen( 'dashboard' );
+		if ( ! class_exists( 'WP_Privacy_Policy_Content' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-privacy-policy-content.php';
+		}
 		remove_all_actions( 'admin_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own hook; keeps core's update checks out of the test.
-		add_action( 'admin_init', array( Lifecycle::class, 'add_privacy_text' ) );
+		Lifecycle::init(); // Registers the real hook, so the test covers the wiring as well as the text.
 		do_action( 'admin_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-		$this->assertStringContainsString( 'stores nothing about who requested it', Lifecycle::PRIVACY_TEXT );
+
+		$ours = array_filter(
+			(array) \WP_Privacy_Policy_Content::get_suggested_policy_text(),
+			function ( $entry ) {
+				return 'Performant Document Library' === ( $entry['plugin_name'] ?? '' );
+			}
+		);
+		$this->assertCount( 1, $ours, 'Core should hold exactly one suggestion from this plugin.' );
+		$this->assertStringContainsString( Lifecycle::PRIVACY_TEXT, (string) reset( $ours )['policy_text'] );
 	}
 
 	/**
