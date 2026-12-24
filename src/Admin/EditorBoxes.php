@@ -138,7 +138,8 @@ class EditorBoxes {
 		);
 		$missing = Status::missing();
 		$confirm = absint( $_GET['perfdocs_confirm'] ?? 0 );
-		echo '<h4>' . esc_html__( 'Versions', 'performant-document-library' ) . '</h4><table class="widefat striped"><thead><tr>';
+		// The wrapper lets a narrow screen scroll the table inside its box, not past the box edge.
+		echo '<h4>' . esc_html__( 'Versions', 'performant-document-library' ) . '</h4><div class="perfdocs-versions-scroll"><table class="widefat striped"><thead><tr>';
 		foreach ( array( '#', __( 'Label', 'performant-document-library' ), __( 'Date', 'performant-document-library' ), __( 'File', 'performant-document-library' ), __( 'Size', 'performant-document-library' ), __( 'State', 'performant-document-library' ), __( 'Downloads', 'performant-document-library' ), __( 'Actions', 'performant-document-library' ) ) as $head ) {
 			echo '<th>' . esc_html( $head ) . '</th>';
 		}
@@ -161,7 +162,7 @@ class EditorBoxes {
 			self::actions( $doc_id, $row, $state, $confirm );
 			echo '</td></tr>';
 		}
-		echo '</tbody></table>';
+		echo '</tbody></table></div>';
 	}
 
 	/**
@@ -252,7 +253,7 @@ class EditorBoxes {
 		if ( ! $screen || DocumentType::POST_TYPE !== $screen->post_type ) {
 			return;
 		}
-		echo '<style>#visibility{display:none}#perfdocs-versions td,#perfdocs-versions th{vertical-align:top}</style>';
+		echo '<style>#visibility{display:none}#perfdocs-versions td,#perfdocs-versions th{vertical-align:top}#perfdocs-versions .perfdocs-versions-scroll{overflow-x:auto}</style>';
 		wp_print_inline_script_tag( "document.addEventListener('click',function(e){var b=e.target.closest('[data-perfdocs-copy]');if(!b||!navigator.clipboard){return;}var f=document.getElementById(b.getAttribute('data-perfdocs-copy'));f.select();navigator.clipboard.writeText(f.value);});" );
 	}
 }

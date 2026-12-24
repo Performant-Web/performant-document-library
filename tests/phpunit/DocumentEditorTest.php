@@ -388,6 +388,22 @@ class DocumentEditorTest extends WP_UnitTestCase {
 		$this->assertNotContains( $v1, Status::missing() );
 	}
 
+	public function test_versions_table_scrolls_inside_its_box() {
+		list( $id ) = $this->two_versions();
+		ob_start();
+		EditorBoxes::versions_box( get_post( $id ) );
+		$html = (string) ob_get_clean();
+		$this->assertMatchesRegularExpression( '/<div class="perfdocs-versions-scroll"><table class="widefat striped">.*<\/table><\/div>/s', $html );
+	}
+
+	public function test_head_lets_the_versions_table_scroll_sideways() {
+		$GLOBALS['current_screen'] = \WP_Screen::get( DocumentType::POST_TYPE ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride -- the screen a test stands on.
+		ob_start();
+		EditorBoxes::head();
+		$html = (string) ob_get_clean();
+		$this->assertStringContainsString( '#perfdocs-versions .perfdocs-versions-scroll{overflow-x:auto}', $html );
+	}
+
 	private function cells( int $id ): array {
 		$out = array();
 		foreach ( array( 'perfdocs_access', 'perfdocs_version', 'perfdocs_file', 'perfdocs_downloads' ) as $column ) {
