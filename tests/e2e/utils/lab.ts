@@ -72,3 +72,20 @@ export function recordResponses( target: Page | APIRequestContext ): RecordedRes
 	}
 	return log;
 }
+
+export type LabSnapshot = {
+	tables: Record< string, number >;
+	options: Record< string, string >;
+	versions: Array< Record< string, string > >;
+};
+
+/** The lab's database snapshot (row counts, our options, the version rows). */
+export function labSnapshot(): LabSnapshot {
+	return JSON.parse( testsCli( `wp eval 'echo wp_json_encode( perfdocs_lab_snapshot() );'` ) ) as LabSnapshot;
+}
+
+/** Where the needles are stored in options, postmeta, usermeta or our table; empty when nowhere. */
+export function labFind( needles: string[] ): string[] {
+	const encoded = Buffer.from( JSON.stringify( needles ) ).toString( 'base64' );
+	return JSON.parse( testsCli( `wp eval 'echo wp_json_encode( perfdocs_lab_find( json_decode( base64_decode( "${ encoded }" ), true ) ) );'` ) ) as string[];
+}
