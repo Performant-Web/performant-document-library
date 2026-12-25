@@ -101,6 +101,22 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 400, $this->get( array( 'categories' => 'pumps' ) )->get_status() );
 	}
 
+	public function test_title_links_point_at_the_page() {
+		perfdocs_fixture_small();
+		$page = home_url( '/library/?x=1&dl_s=old' );
+		$data = $this->get(
+			array(
+				'detail' => '1',
+				'from'   => $page,
+			)
+		)->get_data();
+		$this->assertStringContainsString( 'href="' . home_url( '/library/' ) . '?x=1&#038;dl_sort=title&#038;dl_doc=', $data['html'] );
+		$this->assertStringNotContainsString( 'wp-json', $data['html'] );
+		$off = $this->get( array( 'from' => $page ) )->get_data();
+		$this->assertStringNotContainsString( 'dl_doc=', $off['html'] );
+		$this->assertSame( 400, $this->get( array( 'doc' => 'x' ) )->get_status() );
+	}
+
 	public function test_grid_layout_and_its_bad_values() {
 		perfdocs_fixture_small();
 		$response = $this->get(

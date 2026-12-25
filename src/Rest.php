@@ -122,10 +122,14 @@ class Rest {
 				'dl_sort' => $params['sort'] ?? '',
 				'dl_page' => $params['page'] ?? '',
 				'dl_per'  => $params['per'] ?? '',
+				'dl_doc'  => $params['doc'] ?? '',
 			),
 			$settings
 		);
-		$result   = Query::run( $settings, $asked );
+
+		$asked['base'] = self::own_page( $params['from'] ?? '' );
+
+		$result = Query::run( $settings, $asked );
 		return new WP_REST_Response(
 			array(
 				'html'  => Library::results_html( $settings, $asked, $result ),
@@ -133,6 +137,20 @@ class Rest {
 				'pages' => $result['pages'],
 			)
 		);
+	}
+
+	/**
+	 * The address of the page the library is on, for links in the answer: this site's, without `dl_` values, else ''.
+	 *
+	 * @param mixed $from The `from` parameter.
+	 */
+	private static function own_page( $from ): string {
+		$url  = is_scalar( $from ) ? esc_url_raw( (string) $from ) : '';
+		$host = wp_parse_url( $url, PHP_URL_HOST );
+		if ( '' === $url || ! is_string( $host ) || wp_parse_url( home_url(), PHP_URL_HOST ) !== $host ) {
+			return '';
+		}
+		return remove_query_arg( array( 'dl_s', 'dl_cat', 'dl_type', 'dl_sort', 'dl_page', 'dl_per', 'dl_doc' ), $url );
 	}
 
 	/**
@@ -166,7 +184,7 @@ class Rest {
 		if ( isset( $params['grid_columns'] ) && ! $whole( $text( 'grid_columns' ) ) ) {
 			return 'grid_columns';
 		}
-		foreach ( array( 'cat', 'type', 'page' ) as $key ) {
+		foreach ( array( 'cat', 'type', 'page', 'doc' ) as $key ) {
 			if ( isset( $params[ $key ] ) && ( ! $whole( $text( $key ) ) || ( 'page' === $key && (int) $text( $key ) < 1 ) ) ) {
 				return $key;
 			}

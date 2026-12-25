@@ -180,6 +180,14 @@
 					'performant-document-library'
 				)
 			),
+			toggle(
+				props,
+				'detail',
+				__(
+					'Give each document its own view',
+					'performant-document-library'
+				)
+			),
 		];
 	}
 

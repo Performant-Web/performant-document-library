@@ -64,6 +64,10 @@ No. The link `/?perfdocs_doc=<id>` stays the same and serves the current version
 
 A page cache may keep the page until it expires. The document's own link already answers "not available" after the end date, and no cache stores that answer.
 
+= Are image previews counted as downloads? =
+
+Yes. A document's own view shows an image by requesting the file through its stable link, and that request is counted like any other.
+
 = What does it store about visitors? =
 
 Nothing but a count per version. A download adds 1 to a number. No IP address, user agent, user id, referrer or email address is stored; no cookie is set; whether a visitor is logged in is read from WordPress's own login, and nothing is written.
@@ -90,6 +94,7 @@ This plugin connects to no outside service and sends nothing to us or anyone els
 
 = 0.1.0 =
 * In development.
+* New: a document's own view with a preview (`detail="true"`): the title links to a view with the description, details, download link and, for an image, the image itself; "Back to the list" returns to the list. A document that is not available says so and asks search engines not to index the address.
 * New: the access rule for documents limited to chosen roles (`_perfdocs_access` = `roles`, one `_perfdocs_role` row per role): only a logged-in user with one of those roles on this site, or a manager, gets the file, sees it in the library or in `[performant_document]`; anyone else logged in gets a 404. Choose them in the editor (a third "Who can download" choice, "Chosen roles"), in "Add several at once", and with WP-CLI `add --access=roles --role=<slugs>`.
 * New: the grid layout: `layout="grid"` shows one card a document, 1 to 6 columns, with the content you choose (`card`).
 * New: the folders layout: `layout="folders"` shows categories as folders with their document counts and a path back up; search shows a flat result.
