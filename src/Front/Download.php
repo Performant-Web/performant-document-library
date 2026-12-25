@@ -7,6 +7,7 @@
 
 namespace Performant\DocumentLibrary\Front;
 
+use Performant\DocumentLibrary\Access;
 use Performant\DocumentLibrary\Core\Events;
 use Performant\DocumentLibrary\Counter;
 use Performant\DocumentLibrary\DocumentType;
@@ -18,7 +19,7 @@ use Performant\DocumentLibrary\Versions;
 use WP_User;
 
 /**
- * The ten lines of F2's table are run by decide(), which sends nothing; send() sends the answer and ends the request.
+ * The lines of F2's table (6b is F9's) are run by decide(), which sends nothing; send() sends the answer and ends the request.
  */
 class Download {
 
@@ -73,7 +74,7 @@ class Download {
 		}
 		$id      = $get['perfdocs_doc'] ?? '';
 		$post    = is_string( $id ) && 1 === preg_match( '/^[1-9][0-9]*$/', $id ) ? get_post( (int) $id ) : null;
-		$manager = null !== $user && $user->has_cap( DocumentType::capability() );
+		$manager = Access::is_manager( $user );
 		if ( ! $post || DocumentType::POST_TYPE !== $post->post_type ) {
 			return new Answer( 404 );
 		}
@@ -91,6 +92,9 @@ class Download {
 			$login->location = wp_login_url( self::link( $doc_id ) );
 			return $login;
 		}
+		if ( 'roles' === $access && ! $manager && ! Access::allows( $doc_id, $user ) ) {
+			return new Answer( 404 ); // Line 6b: not one of the chosen roles; no reason given.
+		}
 		return self::file_answer( $doc_id, $get, $has_v, $manager, $access, $headers );
 	}
 
@@ -101,7 +105,7 @@ class Download {
 	 * @param array<string,mixed>  $get     Query string.
 	 * @param bool                 $has_v   Whether v was sent.
 	 * @param bool                 $manager Whether the requester manages.
-	 * @param string               $access  public or members.
+	 * @param string               $access  public, members or roles.
 	 * @param array<string,string> $headers Request headers (If-None-Match, Range, If-Range).
 	 */
 	private static function file_answer( int $doc_id, array $get, bool $has_v, bool $manager, string $access, array $headers ): Answer {
@@ -146,7 +150,7 @@ class Download {
 				'Accept-Ranges'          => 'bytes',
 			)
 		);
-		if ( 'members' === $access || $has_v ) {
+		if ( 'public' !== $access || $has_v ) {
 			$answer->headers['X-Robots-Tag'] = 'noindex';
 		}
 		$answer->version    = $row;

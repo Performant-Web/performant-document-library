@@ -7,6 +7,7 @@
 
 namespace Performant\DocumentLibrary\Front;
 
+use Performant\DocumentLibrary\Access;
 use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Expiry;
 use Performant\DocumentLibrary\Versions;
@@ -193,8 +194,9 @@ class Embed {
 			return '';
 		}
 		$post = get_post( (int) $id );
+		$user = wp_get_current_user();
 		if ( ! $post || DocumentType::POST_TYPE !== $post->post_type || ! DocumentType::is_published( $post )
-			|| ( 'public' !== DocumentType::access( $post->ID ) && ! is_user_logged_in() ) ) {
+			|| ! Access::allows( $post->ID, $user->exists() ? $user : null ) ) {
 			return '';
 		}
 		if ( Expiry::is_expired( $post->ID ) && ! current_user_can( DocumentType::capability() ) ) {
