@@ -96,6 +96,7 @@ This plugin connects to no outside service and sends nothing to us or anyone els
 * In development.
 * New: a document's own view with a preview (`detail="true"`): the title links to a view with the description, details, download link and, for an image, the image itself; "Back to the list" returns to the list. A document that is not available says so and asks search engines not to index the address.
 * New: the access rule for documents limited to chosen roles (`_perfdocs_access` = `roles`, one `_perfdocs_role` row per role): only a logged-in user with one of those roles on this site, or a manager, gets the file, sees it in the library or in `[performant_document]`; anyone else logged in gets a 404. Choose them in the editor (a third "Who can download" choice, "Chosen roles"), in "Add several at once", and with WP-CLI `add --access=roles --role=<slugs>`.
+* New: several documents can be downloaded as one zip: `?perfdocs_zip=12,34` (up to 10 documents, 500 MB; filter `perfdocs_zip_max_bytes`). One refused document refuses the whole zip, and each file counts as a download.
 * New: the grid layout: `layout="grid"` shows one card a document, 1 to 6 columns, with the content you choose (`card`).
 * New: the folders layout: `layout="folders"` shows categories as folders with their document counts and a path back up; search shows a flat result.
 * New: downloads can be resumed: a file link answers one byte range (`Range`, `If-Range`) with a 206 or 416; a resumed download is not counted twice.

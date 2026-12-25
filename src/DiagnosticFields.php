@@ -33,6 +33,7 @@ class DiagnosticFields {
 				'Folder protection' => self::protection( $state ),
 				'Missing files'     => Status::missing_count_label(),
 				'Upload limit'      => (string) size_format( wp_max_upload_size() ),
+				'Zip limit'         => round( Front\ZipDownload::limit() / MB_IN_BYTES ) . ' MB',
 				'max_file_uploads'  => (string) ini_get( 'max_file_uploads' ),
 				'fileinfo'          => extension_loaded( 'fileinfo' ) ? 'loaded' : 'missing',
 				'Caps'              => sprintf( 'documents %d, kept versions per document %d, version numbers 200', DocumentType::max_documents(), Documents::max_versions() ),
