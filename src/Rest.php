@@ -121,6 +121,7 @@ class Rest {
 				'dl_type' => $params['type'] ?? '',
 				'dl_sort' => $params['sort'] ?? '',
 				'dl_page' => $params['page'] ?? '',
+				'dl_per'  => $params['per'] ?? '',
 			),
 			$settings
 		);
@@ -152,6 +153,9 @@ class Rest {
 		}
 		if ( isset( $params['per_page'] ) && ( ! $whole( $text( 'per_page' ) ) || (int) $text( 'per_page' ) < 10 || (int) $text( 'per_page' ) > 100 ) ) {
 			return 'per_page';
+		}
+		if ( isset( $params['per'] ) && ( ! $whole( $text( 'per' ) ) || (int) $text( 'per' ) < 10 || (int) $text( 'per' ) > 100 ) ) {
+			return 'per';
 		}
 		if ( isset( $params['sort'] ) && ! in_array( $text( 'sort' ), Query::ORDERS, true ) ) {
 			return 'sort';

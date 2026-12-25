@@ -52,6 +52,13 @@ class EmbedTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '>Type<', $html );
 	}
 
+	public function test_per_page_choice_passes_through() {
+		perfdocs_fixture_small();
+		$this->assertStringContainsString( 'name="dl_per"', do_shortcode( '[performant_document_library per_page_choice="1"]' ) );
+		$this->assertStringContainsString( 'name="dl_per"', do_blocks( '<!-- wp:performant/document-library {"per_page_choice":true} /-->' ) );
+		$this->assertStringNotContainsString( 'dl_per', do_shortcode( '[performant_document_library]' ) );
+	}
+
 	public function test_per_page_is_capped() {
 		perfdocs_fixture_large( 120 );
 		$html = do_shortcode( '[performant_document_library per_page="500"]' );

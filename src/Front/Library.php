@@ -76,6 +76,7 @@ class Library {
 				'columns'         => implode( ',', (array) $settings['columns'] ),
 				'per_page'        => (int) $settings['per_page'],
 				'open_in_browser' => $settings['open_in_browser'] ? 1 : 0,
+				'per_page_choice' => $settings['per_page_choice'] ? 1 : 0,
 			)
 		);
 		$data = ' data-rest="' . esc_url( Rest::url() ) . '" data-settings="' . esc_attr( (string) $json ) . '"';
@@ -102,6 +103,7 @@ class Library {
 			'search'         => __( 'Search documents', 'performant-document-library' ),
 			'all_categories' => __( 'All categories', 'performant-document-library' ),
 			'all_types'      => __( 'All types', 'performant-document-library' ),
+			'per_page'       => __( 'Documents per page', 'performant-document-library' ),
 			'sort_by'        => __( 'Sort by', 'performant-document-library' ),
 			'sort_title'     => __( 'Title', 'performant-document-library' ),
 			'sort_newest'    => __( 'Newest', 'performant-document-library' ),
@@ -173,31 +175,32 @@ class Library {
 		if ( ! $result['rows'] ) {
 			return '<p>' . esc_html( $labels['no_match'] ) . ' <a href="' . esc_url( self::base_url( true ) ) . '">' . esc_html( $labels['clear'] ) . '</a></p>';
 		}
-		$per   = (int) $settings['per_page'];
+		$per   = (int) ( $request['per'] ?? $settings['per_page'] );
 		$first = ( $result['page'] - 1 ) * $per + 1;
 		$text  = 1 === $result['total'] ? $labels['showing_one'] : $labels['showing'];
 		$count = sprintf( $text, number_format_i18n( $first ), number_format_i18n( $first + count( $result['rows'] ) - 1 ), number_format_i18n( $result['total'] ) );
 		return '<p class="perfdocs-count">' . esc_html( $count ) . '</p>'
 			. LibraryTable::render( $result['rows'], (array) $settings['columns'], (bool) $settings['open_in_browser'], $labels )
-			. self::pager( $request, $result, $labels );
+			. self::pager( $settings, $request, $result, $labels );
 	}
 
 	/**
 	 * Previous, "Page n of m" and Next.
 	 *
-	 * @param array<string, mixed>  $request Request.
-	 * @param array<string, mixed>  $result  Query::run() output.
-	 * @param array<string, string> $labels  Labels.
+	 * @param array<string, mixed>  $settings Settings.
+	 * @param array<string, mixed>  $request  Request.
+	 * @param array<string, mixed>  $result   Query::run() output.
+	 * @param array<string, string> $labels   Labels.
 	 */
-	private static function pager( array $request, array $result, array $labels ): string {
+	private static function pager( array $settings, array $request, array $result, array $labels ): string {
 		$page = (int) $result['page'];
 		$html = '<nav class="perfdocs-pages" aria-label="' . esc_attr( $labels['pages'] ) . '">';
 		if ( $page > 1 ) {
-			$html .= '<a href="' . esc_url( self::page_url( $request, $page - 1 ) ) . '">' . esc_html( $labels['previous'] ) . '</a>';
+			$html .= '<a href="' . esc_url( self::page_url( $settings, $request, $page - 1 ) ) . '">' . esc_html( $labels['previous'] ) . '</a>';
 		}
 		$html .= '<span>' . esc_html( sprintf( $labels['page_of'], number_format_i18n( $page ), number_format_i18n( max( 1, (int) $result['pages'] ) ) ) ) . '</span>';
 		if ( $page < $result['pages'] ) {
-			$html .= '<a href="' . esc_url( self::page_url( $request, $page + 1 ) ) . '">' . esc_html( $labels['next'] ) . '</a>';
+			$html .= '<a href="' . esc_url( self::page_url( $settings, $request, $page + 1 ) ) . '">' . esc_html( $labels['next'] ) . '</a>';
 		}
 		return $html . '</nav>';
 	}
@@ -205,16 +208,18 @@ class Library {
 	/**
 	 * The page's address with the current choices and a page number.
 	 *
-	 * @param array<string, mixed> $request Request.
-	 * @param int                  $page    Page number.
+	 * @param array<string, mixed> $settings Settings.
+	 * @param array<string, mixed> $request  Request.
+	 * @param int                  $page     Page number.
 	 */
-	private static function page_url( array $request, int $page ): string {
+	private static function page_url( array $settings, array $request, int $page ): string {
 		$args = array(
 			'dl_s'    => $request['s'],
 			'dl_cat'  => $request['cat'] ? $request['cat'] : null,
 			'dl_type' => $request['type'] ? $request['type'] : null,
 			'dl_sort' => $request['sort'],
 			'dl_page' => $page > 1 ? $page : null,
+			'dl_per'  => (int) $request['per'] !== (int) $settings['per_page'] ? $request['per'] : null,
 		);
 		return add_query_arg( array_filter( $args, static fn( $value ): bool => null !== $value && '' !== $value ), self::base_url( true ) );
 	}
@@ -227,7 +232,7 @@ class Library {
 	private static function base_url( bool $keep_query = false ): string {
 		$uri    = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( (string) $_SERVER['REQUEST_URI'] ) ) : '/';
 		$origin = (string) preg_replace( '#^(https?://[^/]+).*#', '$1', home_url() );
-		$url    = remove_query_arg( array( 'dl_s', 'dl_cat', 'dl_type', 'dl_sort', 'dl_page' ), $origin . ( '' === $uri ? '/' : $uri ) );
+		$url    = remove_query_arg( array( 'dl_s', 'dl_cat', 'dl_type', 'dl_sort', 'dl_page', 'dl_per' ), $origin . ( '' === $uri ? '/' : $uri ) );
 		return $keep_query ? $url : (string) strtok( $url, '?' );
 	}
 
@@ -254,6 +259,10 @@ class Library {
 			'date'  => $labels['sort_newest'],
 		);
 		$html .= self::select( 'dl_sort', '', $sorts, $request['sort'], $labels['sort_by'] );
+		if ( $settings['per_page_choice'] ) {
+			$sizes = Query::per_page_choices( (int) $settings['per_page'] );
+			$html .= self::select( 'dl_per', '', array_combine( $sizes, array_map( 'strval', $sizes ) ), (int) $request['per'], $labels['per_page'] );
+		}
 		return $html . '<button type="submit">' . esc_html( $labels['submit'] ) . '</button></form>';
 	}
 

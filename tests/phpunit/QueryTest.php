@@ -205,6 +205,26 @@ class QueryTest extends WP_UnitTestCase {
 		$this->assertFalse( Query::settings( array( 'search' => '0' ) )['search'] );
 	}
 
+	public function test_per_page_choices() {
+		$this->assertSame( array( 10, 25, 50, 100 ), Query::per_page_choices( 25 ) );
+		$this->assertSame( array( 10, 25, 50, 100 ), Query::per_page_choices( 10 ) );
+		$this->assertSame( array( 10, 25, 30, 50, 100 ), Query::per_page_choices( 30 ) );
+	}
+
+	public function test_visitor_page_size() {
+		perfdocs_fixture_large( 60 );
+		$on     = array(
+			'per_page'        => '25',
+			'per_page_choice' => '1',
+		);
+		$result = $this->list_for( array( 'dl_per' => '50' ), $on );
+		$this->assertCount( 50, $result['rows'] );
+		$this->assertSame( 60, $result['total'] );
+		$this->assertSame( 2, $result['pages'] );
+		$this->assertCount( 25, $this->list_for( array( 'dl_per' => '7' ), $on )['rows'] );
+		$this->assertCount( 25, $this->list_for( array( 'dl_per' => '50' ), array( 'per_page' => '25' ) )['rows'] );
+	}
+
 	public function test_page_beyond_the_last_is_the_last() {
 		perfdocs_fixture_large( 30 );
 		$result = $this->list_for( array( 'dl_page' => '99' ), array( 'per_page' => '10' ) );
