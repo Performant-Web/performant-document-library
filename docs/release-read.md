@@ -58,27 +58,32 @@ Each row is the SPEC §7/§8 flow it points at, with the spec that SPEC §12 nam
 
 ## Used by hand
 
-Dev site (`http://localhost:8888`), a real Chrome, 1280 px and 390 px wide, logged out and as admin. Documents were added with `wp performant-docs add` (a PDF, published; a `.docx`, members only; both with no category or type), and a page holding the shortcode was created.
+Dev site (`http://localhost:8888`), a real Chrome, 1280 px and 390 px wide, logged out and as admin. Second pass, 2026-12-25 (issue #138), on a fresh site: documents added with `wp performant-docs add` (a 100+ character title with a category and a type; three plain ones; one members-only whose title holds `<b>`, `&`, quotes and `<script>`), a second version added with `add-version`, and a page holding the shortcode. Screenshots were looked at, not committed.
 
 | Flow | 1280 px | 390 px |
 | --- | --- | --- |
-| Library on a page (F4/F5) | Table with search box, category, type and sort controls and a Search button; one row; the title column wraps onto three lines because the theme's content column is narrow; the filter labels sit at different heights; nothing moved while loading. | Each row is a card with labelled fields, and the filters stack in a column. "Categories" and "Type" print their labels with nothing under them when the document has none. The theme's search button floats over the card. |
-| Download by stable link (F2) | Navigating to `?perfdocs_doc=5` started a file download (the navigation was aborted by the browser, as it is for a download). The library counted it ("1 download counted"). | Not repeated. |
-| Our screen under Media (F6) | Header line "2 documents published. 1 download counted.", counts, buttons, "Folder protection: Not checked yet", "Add several at once", "Most downloaded". Nothing cut off. The bulk form's Categories and Document types fields are empty with no explanation when none exist. | Not captured. |
-| Edit a document (F1) | Not captured at this width. | Every box fits and reads in order. **The Versions table is wider than its box: the last column ("Actions") sits outside the box edge.** Filed as #131. |
-| Add a version, make current, remove a file; "Check now"; bulk add by browser | **Not done by hand.** Covered by `versions.spec.ts`, `bulk-add.spec.ts`, `screen.spec.ts`. | Not done. |
-| Deactivate, uninstall by hand | **Not done by hand** (the dev site was kept for the other checks). Covered by `UninstallTest` and `tests/e2e/org/lifecycle.spec.ts`. | n/a |
-| Logged-in-subscriber view, multisite | Not done by hand; `permissions.spec.ts`, `MultisiteTest`. | n/a |
+| Library on a page (F4/F5) | Table, search, category, type and sort controls. The long title wraps onto 15 lines because the theme's column is narrow (as the first pass saw); nothing overflows sideways; the members-only document is absent logged out. Logged in as admin it shows, with the markup printed as text (no bold, no script run). | Cards with labelled fields. A document with no category or type now prints no empty "Categories" or "Type" label (fixed by #137). The theme's floating search button sits over a card; it is the theme's. |
+| Empty state | Not captured at this width. | Search for a word nothing matches: "No documents match. Clear the search to see all documents." with a Clear link. Reads well. |
+| Download by stable link (F2) | First pass: started a download and counted it. | Not repeated. |
+| Our screen under Media (F6) | Header line, counts, buttons, Folder protection, bulk form (now with Reports and Policy boxes), Most downloaded ("No downloads counted yet."), the keep-data box and Copy diagnostics all fit; nothing cut off. | Same sections in one column; nothing cut off; the diagnostics box scrolls inside itself. |
+| "Check now" | Pressed. The notice reads "Your web server refuses direct requests to the documents folder. Checked <date>." | Seen on the same screen. |
+| Edit a document (F1), with two versions | Not captured at 1280 px. | Every box fits and reads in order. **The Versions table is still wider than its box: the "State" and "Actions" columns are cut at the box edge.** This is #131, still open. |
+| Deactivate, uninstall by hand | Deactivated, then `wp plugin uninstall performant-document-library --skip-delete`. Afterwards: 0 documents, 0 `perfdocs` options, no uploaded files, no tables. Reactivated; the repo folder stayed. | n/a |
+| Add a version by browser, make current, remove a file; bulk add by browser | Used on a fresh document. Upload of a second file: "Version 2 added." and the Versions table lists 2 Current, 1 Superseded; the table, with "Make current" and "Remove file" buttons, fits the box. "Make current" on version 1 swapped the states. "Remove file" asks "Remove the file of version 2 (...)? This can't be undone." with Remove file and Cancel, then "The file of version 2 was removed." and the row reads "File removed". Bulk add of one PDF: "1 added, 0 refused." and the document is a draft. | Bulk add result and form seen; the Versions table at 390 px was seen on the first pass and in this one (#131). |
+| Failed state (a missing or removed file on download) | Not done by hand. Covered by `DownloadTest` and `download.spec.ts`. | Not done. |
+| Logged-in-subscriber view | Not done by hand; needs a second login. `permissions.spec.ts`. | n/a |
+| Multisite | Not done: the dev site is a single site. `MultisiteTest` runs in the gate. | n/a |
 
 ## Found
 
 1. **Versions table overflows its box at 390 px** on the document edit screen. Filed as #131.
-2. Cosmetic, not filed: empty "Categories" and "Type" labels on the mobile card; the filter form is unstyled (it follows the theme, as designed) and its labels misalign at 1280 px.
+2. Fixed in this pass: the bulk form printed "Categories" and "Document types" headings with nothing under them when no terms exist (`BulkAddTest`).
+3. Seen, dev stack only: the post editor showed "Connection lost" after a save because the dev site's `home` is `http://localhost` while it is served on port 8888; not ours.
+4. Cosmetic, not filed: the filter form is unstyled (it follows the theme, as designed) and its labels misalign at 1280 px.
 
 ## Not checked
 
 - Lines not read (list at the top).
 - No Playwright script was written; the pass was done in the browser by hand with the screenshots described above (not committed).
-- No document with categories, types, several versions, a very long title or markup in the title was added by hand.
 - Non-English locale, RTL, the block editor insertion, Site Health and Copy diagnostics screens by hand.
 - Performance budgets by hand (the gate's budget step is the evidence).

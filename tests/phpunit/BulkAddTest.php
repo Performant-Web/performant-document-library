@@ -180,6 +180,26 @@ class BulkAddTest extends WP_UnitTestCase {
 		$this->assertMatchesRegularExpression( '/Pumps form.*<ul class=\'children\'>.*Series A form/s', $html );
 	}
 
+	public function test_the_form_has_no_empty_heading_when_a_taxonomy_has_no_terms() {
+		foreach ( array( DocumentType::CATEGORY, DocumentType::TYPE ) as $taxonomy ) {
+			foreach ( get_terms(
+				array(
+					'taxonomy'   => $taxonomy,
+					'hide_empty' => false,
+					'fields'     => 'ids',
+				)
+			) as $id ) {
+				wp_delete_term( $id, $taxonomy );
+			}
+		}
+		ob_start();
+		BulkAdd::render_form();
+		$html = ob_get_clean();
+		$this->assertStringNotContainsString( '<legend>Categories</legend>', $html );
+		$this->assertStringNotContainsString( '<legend>Document types</legend>', $html );
+		$this->assertStringContainsString( '<legend>Who can download</legend>', $html );
+	}
+
 	public function test_publish_ticked_publishes_with_a_current_version() {
 		$_POST = array(
 			'perfdocs_publish' => '1',
