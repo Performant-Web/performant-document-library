@@ -17,7 +17,7 @@ It is a library for spec sheets, manuals and datasheets. Each document has one l
 
 = Putting it on a page =
 
-Add the "Document Library" block, or write `[performant_document_library]`. Settings (block panel "Library", or shortcode attributes): `categories` and `types` (ids or slugs, separated by commas; empty: all), `columns` (`category,type,version,date,file`, in the order you write them), `per_page` (10 to 100, default 25), `orderby` (`title` or `date`), `search` and `filters` (`true` or `false`), `open_in_browser` (`true` or `false`), `per_page_choice` (`true` or `false`: visitors choose how many documents a page shows; the choice is kept in the address only), `layout` (`table` or `grid`), `grid_columns` (1 to 6, default 3) and `card` (what a grid card shows, in order: `description,category,type,version,date,file,details`; default `description,file`).
+Add the "Document Library" block, or write `[performant_document_library]`. Settings (block panel "Library", or shortcode attributes): `categories` and `types` (ids or slugs, separated by commas; empty: all), `columns` (`category,type,version,date,file`, in the order you write them), `per_page` (10 to 100, default 25), `orderby` (`title` or `date`), `search` and `filters` (`true` or `false`), `open_in_browser` (`true` or `false`), `per_page_choice` (`true` or `false`: visitors choose how many documents a page shows; the choice is kept in the address only), `layout` (`table`, `grid` or `folders`), `grid_columns` (1 to 6, default 3) and `card` (what a grid card shows, in order: `description,category,type,version,date,file,details`; default `description,file`).
 
 `[performant_document id="123"]` prints a link to one document, "Title (PDF, 1.2 MB)", or the words you give in `text="…"`. It prints nothing when the document isn't listed for the visitor.
 
@@ -92,6 +92,7 @@ This plugin connects to no outside service and sends nothing to us or anyone els
 * In development.
 * New: the access rule for documents limited to chosen roles (`_perfdocs_access` = `roles`, one `_perfdocs_role` row per role): only a logged-in user with one of those roles on this site, or a manager, gets the file, sees it in the library or in `[performant_document]`; anyone else logged in gets a 404. Choose them in the editor (a third "Who can download" choice, "Chosen roles"), in "Add several at once", and with WP-CLI `add --access=roles --role=<slugs>`.
 * New: the grid layout: `layout="grid"` shows one card a document, 1 to 6 columns, with the content you choose (`card`).
+* New: the folders layout: `layout="folders"` shows categories as folders with their document counts and a path back up; search shows a flat result.
 * New: downloads can be resumed: a file link answers one byte range (`Range`, `If-Range`) with a 206 or 416; a resumed download is not counted twice.
 * New: visitors can choose how many documents a page shows (`per_page_choice`); the choice is kept in the address only.
 * New: `wp performant-docs` has the five commands in SPEC F6 (list, add, add-version, verify, protection) and no others; the internal run methods no longer show in `wp help`.

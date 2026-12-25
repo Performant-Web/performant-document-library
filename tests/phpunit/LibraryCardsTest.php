@@ -7,6 +7,7 @@
 
 namespace Performant\DocumentLibrary\Tests;
 
+use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Front\Library;
 use Performant\DocumentLibrary\Front\Query;
 use Performant\DocumentLibrary\Versions;
@@ -39,10 +40,31 @@ class LibraryCardsTest extends WP_UnitTestCase {
 	 * Render a library for raw settings.
 	 *
 	 * @param array<string, mixed> $raw Settings.
+	 * @param array<string, mixed> $get Query string.
 	 */
-	private function render( array $raw ): string {
+	private function render( array $raw, array $get = array() ): string {
 		$settings = Query::settings( $raw );
-		return Library::render( $settings, Query::request( array(), $settings ) );
+		return Library::render( $settings, Query::request( $get, $settings ) );
+	}
+
+	/**
+	 * A category's id by name.
+	 *
+	 * @param string $name Name.
+	 */
+	private function cat( string $name ): int {
+		return (int) get_term_by( 'name', $name, DocumentType::CATEGORY )->term_id;
+	}
+
+	/**
+	 * The folder cards as "name|count text".
+	 *
+	 * @param string $html Library html.
+	 * @return string[]
+	 */
+	private function folders( string $html ): array {
+		preg_match_all( '#perfdocs-folder__name">(.*?)</span> <span class="perfdocs-folder__count">(.*?)</span>#', $html, $m );
+		return array_map( static fn( $n, $c ) => $n . '|' . $c, $m[1], $m[2] );
 	}
 
 	public function test_grid_renders_cards_in_title_order() {
@@ -140,5 +162,68 @@ class LibraryCardsTest extends WP_UnitTestCase {
 		$before = $wpdb->num_queries;
 		$this->render( array( 'layout' => 'grid' ) );
 		$this->assertSame( $table, $wpdb->num_queries - $before );
+	}
+
+	public function test_folders_top_level_and_counts_by_visitor() {
+		perfdocs_fixture_small();
+		$html = $this->render( array( 'layout' => 'folders' ) );
+		$this->assertSame( array( 'Pumps|5 documents', 'Valves|3 documents' ), $this->folders( $html ) );
+		$this->assertStringNotContainsString( 'id="dl_cat"', $html );
+		$this->assertStringNotContainsString( 'perfdocs-path', $html );
+		$this->assertStringNotContainsString( '<table', $html );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertContains( 'Valves|4 documents', $this->folders( $this->render( array( 'layout' => 'folders' ) ) ) );
+	}
+
+	public function test_folder_shows_path_children_and_own_documents() {
+		perfdocs_fixture_small();
+		$html = $this->render( array( 'layout' => 'folders' ), array( 'dl_cat' => (string) $this->cat( 'Pumps' ) ) );
+		$this->assertStringContainsString( 'All documents</a> / <span aria-current="page">Pumps</span>', $html );
+		$this->assertSame( array( 'Series A|2 documents' ), $this->folders( $html ) );
+		$this->assertSame( 3, substr_count( $html, 'perfdocs_doc=' ) );
+		$html = $this->render( array( 'layout' => 'folders' ), array( 'dl_cat' => (string) $this->cat( 'Series A' ) ) );
+		$this->assertSame( array(), $this->folders( $html ) );
+		$this->assertSame( 2, substr_count( $html, 'perfdocs_doc=' ) );
+		$this->assertStringContainsString( '>Pumps</a> / <span aria-current="page">Series A', $html );
+	}
+
+	public function test_folders_search_is_flat() {
+		perfdocs_fixture_small();
+		$html = $this->render( array( 'layout' => 'folders' ), array( 'dl_s' => 'ab-1234' ) );
+		$this->assertSame( 1, substr_count( $html, 'perfdocs_doc=' ) );
+		$this->assertSame( array(), $this->folders( $html ) );
+		$this->assertStringContainsString( '<span aria-current="page">All documents</span>', $html );
+	}
+
+	public function test_folders_edge_cases() {
+		perfdocs_fixture_small();
+		$valves = $this->cat( 'Valves' );
+		foreach ( get_posts(
+			array(
+				'post_type'   => DocumentType::POST_TYPE,
+				'post_status' => 'any',
+				'numberposts' => -1,
+				'tax_query'   => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+					array(
+						'taxonomy' => DocumentType::CATEGORY,
+						'terms'    => array( $valves ),
+					),
+				),
+			)
+		) as $post ) {
+			update_post_meta( $post->ID, DocumentType::META_EXPIRES, gmdate( 'Y-m-d', time() - DAY_IN_SECONDS ) );
+		}
+		$html = $this->render( array( 'layout' => 'folders' ) );
+		$this->assertSame( array( 'Pumps|5 documents' ), $this->folders( $html ) );
+		$html = $this->render( array( 'layout' => 'folders' ), array( 'dl_cat' => (string) $valves ) );
+		$this->assertStringContainsString( 'No documents match', $html );
+
+		$html = $this->render(
+			array(
+				'layout'     => 'folders',
+				'categories' => (string) $this->cat( 'Series A' ),
+			)
+		);
+		$this->assertSame( array( 'Series A|2 documents' ), $this->folders( $html ) );
 	}
 }

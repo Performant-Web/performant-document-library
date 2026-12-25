@@ -317,4 +317,29 @@ class QueryTest extends WP_UnitTestCase {
 		};
 		$this->assertSame( $count( 'subscriber' ), $count( 'editor' ) );
 	}
+
+	public function test_folder_counts_cost_two_queries_and_a_folders_page_stays_in_budget() {
+		perfdocs_fixture_small();
+		global $wpdb;
+		$settings = Query::settings( array( 'layout' => 'folders' ) );
+		$table    = Query::settings( array( 'layout' => 'table' ) );
+		wp_cache_flush();
+		wp_load_alloptions(); // Not ours: the autoloaded options, read once a request.
+		Query::terms( DocumentType::CATEGORY, $settings ); // The terms are read (and cached) for the folder names first.
+		$before = $wpdb->num_queries;
+		Query::folder_counts( $settings );
+		$this->assertSame( 2, $wpdb->num_queries - $before );
+
+		$count   = static function ( callable $run ) use ( $wpdb ): int {
+			wp_cache_flush();
+			wp_load_alloptions();
+			$before = $wpdb->num_queries;
+			$run();
+			return $wpdb->num_queries - $before;
+		};
+		$folders = $count( static fn() => Library::render( $settings, Query::request( array(), $settings ) ) );
+		$plain   = $count( static fn() => Library::render( $table, Query::request( array(), $table ) ) );
+		$this->assertLessThanOrEqual( 12, $folders );
+		$this->assertLessThanOrEqual( $plain + 2, $folders );
+	}
 }
