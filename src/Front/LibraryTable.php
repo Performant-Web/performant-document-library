@@ -44,7 +44,7 @@ class LibraryTable {
 	 * @param array<string, string> $labels  Labels.
 	 */
 	private static function row( array $row, array $columns, bool $open, array $labels ): string {
-		$description = wp_trim_words( wp_strip_all_tags( (string) $row['description'] ), 40 );
+		$description = self::description( $row );
 		$title       = '<td data-label="' . esc_attr( $labels['col_title'] ) . '">' . esc_html( (string) $row['title'] )
 			. ( '' === $description ? '' : '<p>' . esc_html( $description ) . '</p>' ) . '</td>';
 		$cells       = '';
@@ -57,12 +57,21 @@ class LibraryTable {
 	}
 
 	/**
+	 * The description as the table and the cards print it: tags stripped, 40 words.
+	 *
+	 * @param array<string, mixed> $row Row.
+	 */
+	public static function description( array $row ): string {
+		return wp_trim_words( wp_strip_all_tags( (string) $row['description'] ), 40 );
+	}
+
+	/**
 	 * The text of one cell.
 	 *
 	 * @param array<string, mixed> $row    Row.
 	 * @param string               $column Column name.
 	 */
-	private static function value( array $row, string $column ): string {
+	public static function value( array $row, string $column ): string {
 		switch ( $column ) {
 			case 'category':
 				return implode( ', ', (array) $row['categories'] );
@@ -82,7 +91,7 @@ class LibraryTable {
 	 *
 	 * @param array<string, mixed> $row Row.
 	 */
-	private static function details( array $row ): string {
+	public static function details( array $row ): string {
 		$lines = array();
 		foreach ( (array) ( $row['details'] ?? array() ) as $detail ) {
 			$lines[] = esc_html( $detail['name'] ) . ': ' . esc_html( $detail['value'] );
@@ -112,7 +121,7 @@ class LibraryTable {
 	 * @param bool                  $open   Open in the browser.
 	 * @param array<string, string> $labels Labels.
 	 */
-	private static function link( array $row, bool $open, array $labels ): string {
+	public static function link( array $row, bool $open, array $labels ): string {
 		$viewable = $open && in_array( strtolower( (string) $row['ext'] ), Library::OPEN_TYPES, true );
 		$href     = $viewable ? add_query_arg( 'view', 1, $row['link'] ) : (string) $row['link'];
 		$file     = self::file( $row );

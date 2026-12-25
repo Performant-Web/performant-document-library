@@ -91,6 +91,18 @@ class Embed {
 				'type'    => 'number',
 				'default' => 25,
 			),
+			'layout'          => array(
+				'type'    => 'string',
+				'default' => 'table',
+			),
+			'grid_columns'    => array(
+				'type'    => 'number',
+				'default' => 3,
+			),
+			'card'            => array(
+				'type'    => 'string',
+				'default' => 'description,file',
+			),
 			'orderby'         => array(
 				'type'    => 'string',
 				'default' => 'title',

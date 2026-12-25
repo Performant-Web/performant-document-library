@@ -15,9 +15,9 @@ use WP_UnitTestCase;
 class AssetsTest extends WP_UnitTestCase {
 
 	/**
-	 * The budget in bytes: 3 KB = 3 × 1,024, measured gzipped at level 6 (gzip's default).
+	 * The budget in bytes: 4 KB = 4 × 1,024 (SPEC §10 v0.2), measured gzipped at level 6 (gzip's default).
 	 */
-	const BUDGET = 3072;
+	const BUDGET = 4096;
 
 	/**
 	 * Each file the front end loads on the library's screen.

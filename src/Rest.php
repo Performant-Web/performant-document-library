@@ -160,6 +160,12 @@ class Rest {
 		if ( isset( $params['sort'] ) && ! in_array( $text( 'sort' ), Query::ORDERS, true ) ) {
 			return 'sort';
 		}
+		if ( isset( $params['layout'] ) && ! in_array( $text( 'layout' ), Query::LAYOUTS, true ) ) {
+			return 'layout';
+		}
+		if ( isset( $params['grid_columns'] ) && ! $whole( $text( 'grid_columns' ) ) ) {
+			return 'grid_columns';
+		}
 		foreach ( array( 'cat', 'type', 'page' ) as $key ) {
 			if ( isset( $params[ $key ] ) && ( ! $whole( $text( $key ) ) || ( 'page' === $key && (int) $text( $key ) < 1 ) ) ) {
 				return $key;
@@ -181,6 +187,11 @@ class Rest {
 				if ( ! in_array( trim( $column ), Query::COLUMNS, true ) ) {
 					return 'columns';
 				}
+			}
+		}
+		foreach ( explode( ',', $text( 'card' ) ) as $item ) {
+			if ( isset( $params['card'] ) && ! in_array( trim( $item ), Query::CARD_ITEMS, true ) ) {
+				return 'card';
 			}
 		}
 		foreach ( array( 'categories', 'types' ) as $key ) {

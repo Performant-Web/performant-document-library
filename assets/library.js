@@ -85,7 +85,7 @@
 		} );
 		region.addEventListener( 'click', function ( event ) {
 			var link = event.target.closest ? event.target.closest( 'a' ) : null;
-			if ( ! link || link.closest( 'table' ) || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ) {
+			if ( ! link || link.closest( 'table, .perfdocs-cards' ) || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ) {
 				return;
 			}
 			event.preventDefault();

@@ -24,6 +24,12 @@ class Query {
 
 	const DEFAULT_COLUMNS = array( 'category', 'type', 'version', 'date', 'file' );
 
+	const LAYOUTS = array( 'table', 'grid', 'folders' );
+
+	const CARD_ITEMS = array( 'description', 'category', 'type', 'version', 'date', 'file', 'details' );
+
+	const DEFAULT_CARD = array( 'description', 'file' );
+
 	const ORDERS = array( 'title', 'date' );
 
 	const SEARCH_MAX = 100;
@@ -44,6 +50,9 @@ class Query {
 			'types'           => self::term_ids( $raw['types'] ?? '', DocumentType::TYPE ),
 			'columns'         => self::columns( $raw['columns'] ?? '' ),
 			'per_page'        => self::per_page( $raw['per_page'] ?? '' ),
+			'layout'          => self::layout( $raw['layout'] ?? '' ),
+			'grid_columns'    => self::grid_columns( $raw['grid_columns'] ?? '' ),
+			'card'            => self::card( $raw['card'] ?? '' ),
 			'orderby'         => in_array( $orderby, self::ORDERS, true ) ? $orderby : 'title',
 			'search'          => self::flag( $raw['search'] ?? null, true ),
 			'filters'         => self::flag( $raw['filters'] ?? null, true ),
@@ -324,6 +333,41 @@ class Query {
 		$names   = array_map( 'trim', explode( ',', strtolower( self::text( $value ) ) ) );
 		$columns = array_values( array_unique( array_intersect( $names, self::COLUMNS ) ) );
 		return $columns ? $columns : self::DEFAULT_COLUMNS;
+	}
+
+	/**
+	 * The layout: table, grid or folders; anything else table.
+	 *
+	 * @param mixed $value The setting.
+	 */
+	private static function layout( $value ): string {
+		$layout = strtolower( trim( self::text( $value ) ) );
+		return in_array( $layout, self::LAYOUTS, true ) ? $layout : 'table';
+	}
+
+	/**
+	 * Grid columns: a whole number moved into 1 to 6; 3 when not a whole number.
+	 *
+	 * @param mixed $value The setting.
+	 */
+	private static function grid_columns( $value ): int {
+		$text = trim( self::text( $value ) );
+		if ( 1 !== preg_match( '/^[0-9]{1,9}$/', $text ) ) {
+			return 3;
+		}
+		return min( 6, max( 1, (int) $text ) );
+	}
+
+	/**
+	 * Card content: known names only, each once, in the given order.
+	 *
+	 * @param mixed $value The setting.
+	 * @return string[]
+	 */
+	private static function card( $value ): array {
+		$names = array_map( 'trim', explode( ',', strtolower( self::text( $value ) ) ) );
+		$items = array_values( array_unique( array_intersect( $names, self::CARD_ITEMS ) ) );
+		return $items ? $items : self::DEFAULT_CARD;
 	}
 
 	/**

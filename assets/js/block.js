@@ -12,6 +12,19 @@
 		file: __( 'File', 'performant-document-library' ),
 		details: __( 'Extra details', 'performant-document-library' ),
 	};
+	const CARD = [ 'description', ...ORDER ];
+	const CARD_LABELS = Object.assign(
+		{ description: __( 'Description', 'performant-document-library' ) },
+		COLUMNS
+	);
+	const LAYOUTS = [
+		{ label: __( 'Table', 'performant-document-library' ), value: 'table' },
+		{ label: __( 'Grid', 'performant-document-library' ), value: 'grid' },
+		{
+			label: __( 'Folders', 'performant-document-library' ),
+			value: 'folders',
+		},
+	];
 	const SORTS = [
 		{ label: __( 'Title', 'performant-document-library' ), value: 'title' },
 		{ label: __( 'Newest', 'performant-document-library' ), value: 'date' },
@@ -59,8 +72,52 @@
 		} );
 	}
 
+	function cardItem( props, name ) {
+		const chosen = props.attributes.card.split( ',' );
+		return el( components.CheckboxControl, {
+			key: 'card_' + name,
+			label: CARD_LABELS[ name ],
+			checked: chosen.includes( name ),
+			onChange( on ) {
+				const next = CARD.filter( ( item ) =>
+					item === name ? on : chosen.includes( item )
+				);
+				props.setAttributes( { card: next.join( ',' ) } );
+			},
+		} );
+	}
+
+	function layoutControls( props ) {
+		const layout = props.attributes.layout;
+		return [
+			el( components.SelectControl, {
+				key: 'layout',
+				label: __( 'Layout', 'performant-document-library' ),
+				value: layout,
+				options: LAYOUTS,
+				onChange( value ) {
+					props.setAttributes( { layout: value } );
+				},
+			} ),
+			layout !== 'table' &&
+				el( components.RangeControl, {
+					key: 'grid_columns',
+					label: __( 'Columns', 'performant-document-library' ),
+					min: 1,
+					max: 6,
+					value: props.attributes.grid_columns,
+					onChange( value ) {
+						props.setAttributes( { grid_columns: value } );
+					},
+				} ),
+			layout !== 'table' &&
+				CARD.map( ( name ) => cardItem( props, name ) ),
+		];
+	}
+
 	function controls( props ) {
 		return [
+			...layoutControls( props ),
 			text(
 				props,
 				'categories',
