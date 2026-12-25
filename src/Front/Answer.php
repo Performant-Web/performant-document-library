@@ -83,6 +83,13 @@ class Answer {
 	public bool $is_manager = false;
 
 	/**
+	 * The zip's entries, for a 200 from F11: name, path, size, crc, dos_time, dos_date, doc_id, version_id.
+	 *
+	 * @var array<int,array<string,mixed>>
+	 */
+	public array $entries = array();
+
+	/**
 	 * Start an answer.
 	 *
 	 * @param int                  $status  HTTP status.

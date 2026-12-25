@@ -53,8 +53,15 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$this->assertSame( 'documents 2000, kept versions per document 20, version numbers 200', $fields['Caps'] );
 		$this->assertSame( 'unchecked', $fields['Folder protection'] );
 
-		$order = array( 'WordPress', 'PHP', 'Database', 'Web server', 'Site', 'Multisite', 'Plugin version', 'Keep data', 'Schema version', 'Active plugins', 'Theme', 'Job runner', 'Next clean-up', 'Documents', 'Access', 'Documents with an end date', 'Expired documents', 'Versions', 'Kept files size', 'Store', 'Folder protection', 'Missing files', 'Upload limit', 'max_file_uploads', 'fileinfo', 'Caps', 'Status', 'Recent events' );
+		$order = array( 'WordPress', 'PHP', 'Database', 'Web server', 'Site', 'Multisite', 'Plugin version', 'Keep data', 'Schema version', 'Active plugins', 'Theme', 'Job runner', 'Next clean-up', 'Documents', 'Access', 'Documents with an end date', 'Expired documents', 'Versions', 'Kept files size', 'Store', 'Folder protection', 'Missing files', 'Upload limit', 'Zip limit', 'max_file_uploads', 'fileinfo', 'Caps', 'Status', 'Recent events' );
 		$this->assertSame( $order, array_keys( $fields ) );
+	}
+
+	public function test_the_zip_limit_line() {
+		$this->assertSame( '500 MB', Status::diagnostics()['Zip limit'] );
+		add_filter( 'perfdocs_zip_max_bytes', static fn() => 10 );
+		$this->assertSame( '1 MB', Status::diagnostics()['Zip limit'] );
+		remove_all_filters( 'perfdocs_zip_max_bytes' );
 	}
 
 	public function test_end_date_and_roles_lines_count() {

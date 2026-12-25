@@ -36,6 +36,7 @@ final class Plugin {
 		Front\Detail::init();
 		Rest::init();
 		add_action( 'init', array( Front\Download::class, 'handle' ), 20 );
+		add_action( 'init', array( Front\ZipDownload::class, 'handle' ), 20 );
 		if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( '\WP_CLI' ) ) {
 			Cli::register();
 		}
