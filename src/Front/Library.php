@@ -29,11 +29,12 @@ class Library {
 	public static function render( array $settings, array $request ): string {
 		$labels = self::labels();
 		$result = Query::run( $settings, $request );
+		$view   = self::folder_view( $settings, $request, $labels );
 		$inner  = '';
-		if ( self::is_empty( $result, $request ) ) {
+		if ( self::is_empty( $result, $request, $view ) ) {
 			$inner = '<p>' . esc_html( $labels['empty'] ) . '</p>';
 		} else {
-			$inner = self::form( $settings, $request, $labels ) . self::region( $settings, $request, $result, $labels );
+			$inner = self::form( $settings, $request, $labels ) . self::region( $settings, $request, $result, $labels, $view );
 		}
 		return '<div class="perfdocs-library" data-perfdocs-library' . self::data( $settings ) . '>' . $inner . '</div>';
 	}
@@ -57,10 +58,11 @@ class Library {
 	 */
 	public static function results_html( array $settings, array $request, array $result ): string {
 		$labels = self::labels();
-		if ( self::is_empty( $result, $request ) ) {
+		$view   = self::folder_view( $settings, $request, $labels );
+		if ( self::is_empty( $result, $request, $view ) ) {
 			return '<p>' . esc_html( $labels['empty'] ) . '</p>';
 		}
-		return self::inner( $settings, $request, $result, $labels );
+		return self::inner( $settings, $request, $result, $labels, $view );
 	}
 
 	/**
@@ -126,6 +128,12 @@ class Library {
 			'download_aria'  => __( 'Download %s', 'performant-document-library' ),
 			/* translators: %s: document title and, in brackets, its type and size. */
 			'open_aria'      => __( 'Open %s', 'performant-document-library' ),
+			'folders'        => __( 'Folders', 'performant-document-library' ),
+			'all_documents'  => __( 'All documents', 'performant-document-library' ),
+			/* translators: %s: number of documents. */
+			'folder_one'     => __( '%s document', 'performant-document-library' ),
+			/* translators: %s: number of documents. */
+			'folder_count'   => __( '%s documents', 'performant-document-library' ),
 			'empty'          => __( 'No documents are available yet.', 'performant-document-library' ),
 			'no_match'       => __( 'No documents match. Clear the search to see all documents.', 'performant-document-library' ),
 			'clear'          => __( 'Clear', 'performant-document-library' ),
@@ -146,49 +154,63 @@ class Library {
 	/**
 	 * Nothing to list for this visitor and nothing searched or chosen.
 	 *
-	 * @param array<string, mixed> $result  Query::run() output.
-	 * @param array<string, mixed> $request Request.
+	 * @param array<string, mixed>      $result  Query::run() output.
+	 * @param array<string, mixed>      $request Request.
+	 * @param array<string, mixed>|null $view    Folders view; its folders count as documents.
 	 */
-	private static function is_empty( array $result, array $request ): bool {
+	private static function is_empty( array $result, array $request, ?array $view = null ): bool {
+		if ( $view && 'top' === $view['mode'] && $view['listed'] ) {
+			return false;
+		}
 		return 0 === $result['total'] && '' === $request['s'] && ! $request['cat'] && ! $request['type'];
 	}
 
 	/**
 	 * The results region, with its wrapper.
 	 *
-	 * @param array<string, mixed>  $settings Settings.
-	 * @param array<string, mixed>  $request  Request.
-	 * @param array<string, mixed>  $result   Query::run() output.
-	 * @param array<string, string> $labels   Labels.
+	 * @param array<string, mixed>      $settings Settings.
+	 * @param array<string, mixed>      $request  Request.
+	 * @param array<string, mixed>      $result   Query::run() output.
+	 * @param array<string, string>     $labels   Labels.
+	 * @param array<string, mixed>|null $view     Folders view.
 	 */
-	private static function region( array $settings, array $request, array $result, array $labels ): string {
+	private static function region( array $settings, array $request, array $result, array $labels, ?array $view ): string {
 		return '<div class="perfdocs-results" aria-live="polite" data-loading="' . esc_attr( $labels['loading'] ) . '">'
-			. self::inner( $settings, $request, $result, $labels ) . '</div>';
+			. self::inner( $settings, $request, $result, $labels, $view ) . '</div>';
 	}
 
 	/**
 	 * Count line, table or no-match text, and page links.
 	 *
-	 * @param array<string, mixed>  $settings Settings.
-	 * @param array<string, mixed>  $request  Request.
-	 * @param array<string, mixed>  $result   Query::run() output.
-	 * @param array<string, string> $labels   Labels.
+	 * @param array<string, mixed>      $settings Settings.
+	 * @param array<string, mixed>      $request  Request.
+	 * @param array<string, mixed>      $result   Query::run() output.
+	 * @param array<string, string>     $labels   Labels.
+	 * @param array<string, mixed>|null $view     Folders view.
 	 */
-	private static function inner( array $settings, array $request, array $result, array $labels ): string {
+	private static function inner( array $settings, array $request, array $result, array $labels, ?array $view = null ): string {
+		$head = $view ? $view['head'] . $view['folders'] : '';
+		if ( $view && 'cat' === $view['mode'] && ! $view['listed'] ) {
+			$result['rows'] = array();
+			$head           = '';
+		}
 		if ( ! $result['rows'] ) {
+			if ( '' !== $head && '' !== $view['folders'] ) {
+				return $head;
+			}
 			return '<p>' . esc_html( $labels['no_match'] ) . ' <a href="' . esc_url( self::base_url( true ) ) . '">' . esc_html( $labels['clear'] ) . '</a></p>';
 		}
 		$per   = (int) ( $request['per'] ?? $settings['per_page'] );
 		$first = ( $result['page'] - 1 ) * $per + 1;
 		$text  = 1 === $result['total'] ? $labels['showing_one'] : $labels['showing'];
 		$count = sprintf( $text, number_format_i18n( $first ), number_format_i18n( $first + count( $result['rows'] ) - 1 ), number_format_i18n( $result['total'] ) );
-		return '<p class="perfdocs-count">' . esc_html( $count ) . '</p>'
+		return $head . '<p class="perfdocs-count">' . esc_html( $count ) . '</p>'
 			. self::listing( $settings, $result['rows'], $labels )
 			. self::pager( $settings, $request, $result, $labels );
 	}
 
 	/**
-	 * The rows as cards for the grid layout, else as the table (folders falls back to the table for now).
+	 * The rows as cards for the grid layout, else as the table (folders lists its documents as the table).
 	 *
 	 * @param array<string, mixed>             $settings Settings.
 	 * @param array<int, array<string, mixed>> $rows     Query::run() rows.
@@ -200,6 +222,38 @@ class Library {
 			return LibraryCards::render( $rows, (array) $settings['card'], $open, (int) $settings['grid_columns'], $labels );
 		}
 		return LibraryTable::render( $rows, (array) $settings['columns'], $open, $labels );
+	}
+
+	/**
+	 * The folders layout's path and folder cards; null for the other layouts.
+	 *
+	 * @param array<string, mixed>  $settings Settings.
+	 * @param array<string, mixed>  $request  Request.
+	 * @param array<string, string> $labels   Labels.
+	 * @return array<string, mixed>|null
+	 */
+	private static function folder_view( array $settings, array $request, array $labels ): ?array {
+		if ( 'folders' !== $settings['layout'] ) {
+			return null;
+		}
+		return LibraryCards::view( $settings, $request, $labels, static fn( int $cat ): string => self::cat_url( $settings, $request, $cat ) );
+	}
+
+	/**
+	 * A folder's address: the page's own values, the folder and the visitor's type, sort and page size.
+	 *
+	 * @param array<string, mixed> $settings Settings.
+	 * @param array<string, mixed> $request  Request.
+	 * @param int                  $cat      Term id; 0 for the top.
+	 */
+	private static function cat_url( array $settings, array $request, int $cat ): string {
+		$args = array(
+			'dl_cat'  => $cat ? $cat : null,
+			'dl_type' => $request['type'] ? $request['type'] : null,
+			'dl_sort' => $request['sort'],
+			'dl_per'  => (int) $request['per'] !== (int) $settings['per_page'] ? $request['per'] : null,
+		);
+		return add_query_arg( array_filter( $args, static fn( $value ): bool => null !== $value && '' !== $value ), self::base_url( true ) );
 	}
 
 	/**
@@ -268,8 +322,14 @@ class Library {
 			$html .= '<div class="perfdocs-field"><label for="dl_s">' . esc_html( $labels['search'] ) . '</label>'
 				. '<input type="search" id="dl_s" name="dl_s" maxlength="' . (int) Query::SEARCH_MAX . '" value="' . esc_attr( $request['s'] ) . '"></div>';
 		}
+		if ( 'folders' === $settings['layout'] ) {
+			// Folders replace the category select; the form keeps the folder you are in.
+			$html .= '<input type="hidden" name="dl_cat" value="' . esc_attr( (string) ( $request['cat'] ? $request['cat'] : '' ) ) . '">';
+		}
 		if ( $settings['filters'] ) {
-			$html .= self::select( 'dl_cat', $labels['all_categories'], self::options( DocumentType::CATEGORY, $settings ), (int) $request['cat'] );
+			if ( 'folders' !== $settings['layout'] ) {
+				$html .= self::select( 'dl_cat', $labels['all_categories'], self::options( DocumentType::CATEGORY, $settings ), (int) $request['cat'] );
+			}
 			$html .= self::select( 'dl_type', $labels['all_types'], self::options( DocumentType::TYPE, $settings ), (int) $request['type'] );
 		}
 		$sorts = array(
@@ -343,9 +403,9 @@ class Library {
 	 * Add a level of terms and, under each, its children.
 	 *
 	 * @param array<int, WP_Term[]> $by    Terms by parent id.
-	 * @param int                   $under  Parent id.
-	 * @param int                   $depth  Level.
-	 * @param array<int, string>    $out    Result.
+	 * @param int                   $under Parent id.
+	 * @param int                   $depth Level.
+	 * @param array<int, string>    $out   Result.
 	 */
 	private static function walk( array $by, int $under, int $depth, array &$out ): void {
 		foreach ( $by[ $under ] ?? array() as $term ) {

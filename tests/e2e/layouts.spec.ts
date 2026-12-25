@@ -48,3 +48,41 @@ test.describe( 'Grid layout', () => {
 		} );
 	} );
 } );
+
+test.describe( 'Folders layout', () => {
+	let url = '';
+
+	test.beforeAll( async ( { requestUtils } ) => {
+		await setPluginStatus( requestUtils, 'active' );
+		testsCli( `wp eval-file ${ FIXTURES } small` );
+		const page = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/pages',
+			data: {
+				title: 'Folders library',
+				status: 'publish',
+				content: '[performant_document_library layout="folders"]',
+			},
+		} );
+		url = page.link;
+	} );
+
+	test.afterAll( async () => {
+		testsCli( `wp eval 'require "${ FIXTURES }"; perfdocs_fixture_clear();'` );
+	} );
+
+	for ( const javaScriptEnabled of [ true, false ] ) {
+		test.describe( `JavaScript ${ javaScriptEnabled ? 'on' : 'off' }`, () => {
+			test.use( { javaScriptEnabled } );
+
+			test( 'opens Pumps then Series A', async ( { page } ) => {
+				await page.goto( url );
+				await page.getByRole( 'link', { name: /^Pumps/ } ).click();
+				await expect( page.getByRole( 'link', { name: /^Series A/ } ) ).toBeVisible();
+				await page.getByRole( 'link', { name: /^Series A/ } ).click();
+				await expect( page.locator( 'tbody tr' ) ).toHaveCount( 2 );
+				await expect( page ).toHaveURL( /dl_cat=\d+/ );
+			} );
+		} );
+	}
+} );

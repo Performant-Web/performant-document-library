@@ -85,12 +85,17 @@
 		} );
 		region.addEventListener( 'click', function ( event ) {
 			var link = event.target.closest ? event.target.closest( 'a' ) : null;
-			if ( ! link || link.closest( 'table, .perfdocs-cards' ) || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ) {
+			if ( ! link || ( link.closest( 'table, .perfdocs-cards' ) && ! link.closest( '.perfdocs-folder' ) ) || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey ) {
 				return;
 			}
 			event.preventDefault();
 			var dl = values( link );
-			if ( ! link.closest( '.perfdocs-pages' ) ) {
+			if ( link.closest( '.perfdocs-folder, .perfdocs-path' ) ) {
+				// A folder or the path: the form keeps the folder you are in.
+				if ( form.elements.dl_cat ) {
+					form.elements.dl_cat.value = dl.dl_cat || '';
+				}
+			} else if ( ! link.closest( '.perfdocs-pages' ) ) {
 				// "Clear": empty the form too.
 				form.reset();
 				Array.prototype.forEach.call( form.elements, function ( field ) {

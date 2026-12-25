@@ -35,3 +35,8 @@
 .perfdocs-library .perfdocs-cards[class]{grid-template-columns:minmax(0,1fr)}
 .perfdocs-library .perfdocs-cards.perfdocs-cols-2,.perfdocs-library .perfdocs-cards.perfdocs-cols-3,.perfdocs-library .perfdocs-cards.perfdocs-cols-4,.perfdocs-library .perfdocs-cards.perfdocs-cols-5,.perfdocs-library .perfdocs-cards.perfdocs-cols-6{grid-template-columns:minmax(0,1fr)}
 }
+.perfdocs-library .perfdocs-path{margin:0 0 1em}
+.perfdocs-library .perfdocs-folder a{display:block;padding:.75em;border:1px solid color-mix(in srgb,currentColor 20%,transparent);text-decoration:none}
+.perfdocs-library .perfdocs-folder__name{display:block;font-weight:600}
+.perfdocs-library .perfdocs-folder__count{display:block;opacity:.8}
+.perfdocs-library .perfdocs-cards+.perfdocs-count,.perfdocs-library .perfdocs-cards+.perfdocs-table{margin-top:1em}

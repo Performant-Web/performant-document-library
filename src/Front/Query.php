@@ -136,6 +136,76 @@ class Query {
 	}
 
 	/**
+	 * What the folders layout shows: 'search' (flat result), 'top' (top level), 'cat' (inside a folder); '' for the other layouts.
+	 *
+	 * @param array<string, mixed> $settings Cleaned settings.
+	 * @param array<string, mixed> $request  Cleaned request.
+	 */
+	public static function folder_mode( array $settings, array $request ): string {
+		if ( 'folders' !== $settings['layout'] ) {
+			return '';
+		}
+		if ( '' !== (string) ( $request['s'] ?? '' ) ) {
+			return 'search';
+		}
+		return ! empty( $request['cat'] ) ? 'cat' : 'top';
+	}
+
+	/**
+	 * Documents a visitor may have, per category, counting each document once in a category and in every ancestor (F7).
+	 *
+	 * Two queries: the listed document ids (the list's own arguments, no category or search), then their categories.
+	 *
+	 * @param array<string, mixed> $settings Cleaned settings.
+	 * @return array<int, int> Term id => number of documents.
+	 */
+	public static function folder_counts( array $settings ): array {
+		if ( in_array( 0, (array) $settings['categories'], true ) || in_array( 0, (array) $settings['types'], true ) ) {
+			return array();
+		}
+		// The list's own arguments, as for a table: no folder mode, so no category clause.
+		$args  = self::args( array_merge( $settings, array( 'layout' => 'table' ) ), array( 'sort' => 'title' ) );
+		$args  = array_merge(
+			$args,
+			array(
+				'fields'                 => 'ids',
+				'posts_per_page'         => 2000, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- ids only, and the folder counts' own cap (SPEC F7).
+				'no_found_rows'          => true,
+				'orderby'                => 'none',
+				'update_post_term_cache' => false,
+				'update_post_meta_cache' => false,
+			)
+		);
+		$ids   = array_map( static fn( $id ): int => (int) ( $id instanceof WP_Post ? $id->ID : $id ), (array) ( new WP_Query( $args ) )->posts );
+		$links = $ids ? wp_get_object_terms(
+			$ids,
+			DocumentType::CATEGORY,
+			array(
+				'fields'                 => 'all_with_object_id',
+				'update_term_meta_cache' => false,
+			)
+		) : array();
+		$own   = array();
+		foreach ( is_array( $links ) ? $links : array() as $link ) {
+			$link = get_object_vars( $link );
+			$own[ (int) $link['term_id'] ][ (int) $link['object_id'] ] = true;
+		}
+		$parent = array();
+		foreach ( _get_term_hierarchy( DocumentType::CATEGORY ) as $up => $children ) {
+			foreach ( $children as $child ) {
+				$parent[ (int) $child ] = (int) $up;
+			}
+		}
+		$sets = array();
+		foreach ( $own as $term => $docs ) {
+			for ( $at = $term, $guard = 0; $at && $guard < 50; $at = $parent[ $at ] ?? 0, ++$guard ) {
+				$sets[ $at ] = ( $sets[ $at ] ?? array() ) + $docs;
+			}
+		}
+		return array_map( 'count', $sets );
+	}
+
+	/**
 	 * The options of a select: terms with a published document, within the settings' own terms and their children.
 	 *
 	 * @param string               $taxonomy perfdocs_category or perfdocs_type.
@@ -217,21 +287,30 @@ class Query {
 	 */
 	private static function tax_query( array $settings, array $request ): array {
 		$clauses = array( 'relation' => 'AND' );
+		$mode    = self::folder_mode( $settings, $request );
+		$cat     = 'search' === $mode ? 0 : (int) ( $request['cat'] ?? 0 );
 		$wanted  = array(
 			array( DocumentType::CATEGORY, (array) $settings['categories'] ),
 			array( DocumentType::TYPE, (array) $settings['types'] ),
-			array( DocumentType::CATEGORY, array_filter( array( (int) ( $request['cat'] ?? 0 ) ) ) ),
+			array( DocumentType::CATEGORY, array_filter( array( $cat ) ) ),
 			array( DocumentType::TYPE, array_filter( array( (int) ( $request['type'] ?? 0 ) ) ) ),
 		);
-		foreach ( $wanted as list( $taxonomy, $ids ) ) {
+		foreach ( $wanted as $index => list( $taxonomy, $ids ) ) {
 			if ( $ids ) {
 				$clauses[] = array(
 					'taxonomy'         => $taxonomy,
 					'field'            => 'term_id',
 					'terms'            => array_values( $ids ),
-					'include_children' => true,
+					// Inside a folder, its own documents only: the child folders hold the rest.
+					'include_children' => ! ( 2 === $index && 'cat' === $mode ),
 				);
 			}
+		}
+		if ( 'top' === $mode ) {
+			$clauses[] = array(
+				'taxonomy' => DocumentType::CATEGORY,
+				'operator' => 'NOT EXISTS',
+			);
 		}
 		return $clauses;
 	}
