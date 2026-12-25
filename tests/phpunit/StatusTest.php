@@ -9,6 +9,7 @@ namespace Performant\DocumentLibrary\Tests;
 
 use Performant\DocumentLibrary\Admin\Screen;
 use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\Expiry;
 use Performant\DocumentLibrary\Status;
 use Performant\DocumentLibrary\Versions;
 use WP_UnitTestCase;
@@ -94,6 +95,7 @@ class StatusTest extends WP_UnitTestCase {
 				'published' => 3,
 				'drafts'    => 3,
 				'members'   => 2,
+				'expired'   => 0,
 			),
 			Status::counts()
 		);
@@ -294,5 +296,16 @@ class StatusTest extends WP_UnitTestCase {
 		wp_cache_flush();
 		list( $many ) = $this->render_counting_ours();
 		$this->assertSame( $few, $many );
+	}
+
+	public function test_counts_expired_only_for_published_documents() {
+		$yesterday = wp_date( 'Y-m-d', time() - DAY_IN_SECONDS );
+		foreach ( array( 'publish', 'draft' ) as $status ) {
+			$id = $this->doc( $status );
+			update_post_meta( $id, DocumentType::META_EXPIRES, $yesterday );
+		}
+		$today = $this->doc( 'publish' );
+		update_post_meta( $today, DocumentType::META_EXPIRES, Expiry::today() );
+		$this->assertSame( 1, Status::counts()['expired'] );
 	}
 }

@@ -109,16 +109,21 @@ class DiagnosticFields {
 		global $wpdb;
 		$rows = self::read(
 			$wpdb->prepare(
-				"SELECT 'a' AS t, IF( m.meta_value = 'public', 'public', 'members' ) AS k, COUNT(*) AS n, 0 AS s FROM {$wpdb->posts} p LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s WHERE p.post_type = %s AND p.post_status NOT IN ( 'trash', 'auto-draft' ) GROUP BY k UNION ALL SELECT 'v' AS t, state AS k, COUNT(*) AS n, SUM(size) AS s FROM " . Versions::table() . ' GROUP BY state', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- our own table name.
+				"SELECT 'a' AS t, CASE m.meta_value WHEN 'public' THEN 'public' WHEN 'roles' THEN 'roles' ELSE 'members' END AS k, COUNT(*) AS n, 0 AS s FROM {$wpdb->posts} p LEFT JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s WHERE p.post_type = %s AND p.post_status NOT IN ( 'trash', 'auto-draft' ) GROUP BY k UNION ALL SELECT 'v' AS t, state AS k, COUNT(*) AS n, SUM(size) AS s FROM " . Versions::table() . " GROUP BY state UNION ALL SELECT 'e' AS t, 'x' AS k, COUNT(*) AS n, COALESCE( SUM( e.meta_value < %s ), 0 ) AS s FROM {$wpdb->posts} q INNER JOIN {$wpdb->postmeta} e ON e.post_id = q.ID AND e.meta_key = %s WHERE q.post_type = %s AND q.post_status NOT IN ( 'trash', 'auto-draft' ) AND e.meta_value <> ''", // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- our own table name.
 				DocumentType::META_ACCESS,
+				DocumentType::POST_TYPE,
+				Expiry::today(),
+				DocumentType::META_EXPIRES,
 				DocumentType::POST_TYPE
 			)
 		);
 		if ( null === $rows ) {
 			return array(
-				'Access'          => self::UNREADABLE,
-				'Versions'        => self::UNREADABLE,
-				'Kept files size' => self::UNREADABLE,
+				'Access'                     => self::UNREADABLE,
+				'Documents with an end date' => self::UNREADABLE,
+				'Expired documents'          => self::UNREADABLE,
+				'Versions'                   => self::UNREADABLE,
+				'Kept files size'            => self::UNREADABLE,
 			);
 		}
 		$n = array();
@@ -128,9 +133,11 @@ class DiagnosticFields {
 			$s[ $row['t'] . $row['k'] ] = (int) $row['s'];
 		}
 		return array(
-			'Access'          => sprintf( '%d Everyone, %d Logged-in users only', $n['apublic'] ?? 0, $n['amembers'] ?? 0 ),
-			'Versions'        => sprintf( '%d current, %d superseded, %d removed', $n['vcurrent'] ?? 0, $n['vsuperseded'] ?? 0, $n['vremoved'] ?? 0 ),
-			'Kept files size' => (string) size_format( ( $s['vcurrent'] ?? 0 ) + ( $s['vsuperseded'] ?? 0 ) ),
+			'Access'                     => sprintf( '%d Everyone, %d Logged-in users only, %d Chosen roles', $n['apublic'] ?? 0, $n['amembers'] ?? 0, $n['aroles'] ?? 0 ),
+			'Documents with an end date' => (string) ( $n['ex'] ?? 0 ),
+			'Expired documents'          => (string) ( $s['ex'] ?? 0 ),
+			'Versions'                   => sprintf( '%d current, %d superseded, %d removed', $n['vcurrent'] ?? 0, $n['vsuperseded'] ?? 0, $n['vremoved'] ?? 0 ),
+			'Kept files size'            => (string) size_format( ( $s['vcurrent'] ?? 0 ) + ( $s['vsuperseded'] ?? 0 ) ),
 		);
 	}
 

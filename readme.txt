@@ -44,9 +44,10 @@ Every document, version and file, its categories and document types, and its set
 Yes, with WP-CLI. Whoever runs it is treated as the site's owner.
 
 * `wp performant-docs list [--status=<publish|draft>] [--access=<public|members>] [--format=<table|json|csv>]` lists every document that is not in the trash (2,000 at most by default), with its current version, file, size and downloads.
-* `wp performant-docs add <file>... [--title=<title>] [--category=<slugs>] [--type=<slugs>] [--access=<public|members>] [--publish]` adds one document per file, as drafts unless `--publish`. `--title` works with one file only; categories and types must already exist.
+* `wp performant-docs add <file>... [--title=<title>] [--category=<slugs>] [--type=<slugs>] [--access=<public|members>] [--publish] [--expires=<YYYY-MM-DD>]` adds one document per file, as drafts unless `--publish`. `--title` works with one file only; categories and types must already exist.
 * `wp performant-docs add-version <id> <file> [--label=<label>] [--date=<YYYY-MM-DD>] [--note=<note>]` adds a new current version to a document.
 * `wp performant-docs verify [--format=<table|json|csv>]` checks that every kept file is in the store and matches its SHA-256, prints each that fails (`missing` or `changed`) and exits 1 if any does. It also refreshes the list of missing files shown on the Document Library screen.
+* `wp performant-docs expiry <id> (--date=<YYYY-MM-DD> | --clear)` sets or removes a document's end date ("Available until").
 * `wp performant-docs protection` runs the folder check and prints `blocked`, `open` or `unknown`.
 
 Each command ends with 0 when everything worked, 1 when something was refused (the rest is still done) and 2 when nothing was done because the command was wrong.
@@ -58,6 +59,10 @@ No. Files are stored under random names outside the Media Library, and they are 
 = Does replacing a file break my links? =
 
 No. The link `/?perfdocs_doc=<id>` stays the same and serves the current version, with every permalink setting. Earlier versions are kept, and you can make one current again from the document's edit screen.
+
+= A page still lists a document after its end date =
+
+A page cache may keep the page until it expires. The document's own link already answers "not available" after the end date, and no cache stores that answer.
 
 = What does it store about visitors? =
 

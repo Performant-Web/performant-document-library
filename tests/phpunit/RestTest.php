@@ -145,6 +145,7 @@ class RestTest extends WP_UnitTestCase {
 				'published' => 9,
 				'drafts'    => 2,
 				'members'   => 1,
+				'expired'   => 0,
 			),
 			$data['counts']
 		);

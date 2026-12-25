@@ -13,7 +13,7 @@ namespace Performant\DocumentLibrary;
  */
 class Cli {
 
-	const COLUMNS = array( 'id', 'title', 'status', 'access', 'version', 'label', 'date', 'file', 'size', 'downloads' );
+	const COLUMNS = array( 'id', 'title', 'status', 'access', 'version', 'label', 'date', 'file', 'size', 'downloads', 'expires' );
 
 	const CHUNK = 500;
 
@@ -28,6 +28,26 @@ class Cli {
 		\WP_CLI::add_command( 'performant-docs add-version', array( $cli, 'add_version' ) );
 		\WP_CLI::add_command( 'performant-docs verify', array( $cli, 'verify' ) );
 		\WP_CLI::add_command( 'performant-docs protection', array( $cli, 'protection' ) );
+		\WP_CLI::add_command( 'performant-docs expiry', array( $cli, 'expiry' ) );
+	}
+
+	/**
+	 * Sets or clears a document's end date.
+	 *
+	 * <id>
+	 * : The document ID.
+	 *
+	 * [--date=<date>]
+	 * : The end date, YYYY-MM-DD.
+	 *
+	 * [--clear]
+	 * : Remove the end date.
+	 *
+	 * @param string[]             $args  Positional arguments.
+	 * @param array<string,string> $assoc Named arguments.
+	 */
+	public function expiry( array $args, array $assoc ): void {
+		$this->finish( $this->run_expiry( $args, $assoc ) );
 	}
 
 	/**
@@ -78,6 +98,9 @@ class Cli {
 	 *
 	 * [--publish]
 	 * : Publish them.
+	 *
+	 * [--expires=<date>]
+	 * : The end date, YYYY-MM-DD.
 	 *
 	 * @param string[]             $args  Positional arguments.
 	 * @param array<string,string> $assoc Named arguments.
@@ -256,6 +279,7 @@ class Cli {
 				'file'      => (string) ( $row['file_name'] ?? '' ),
 				'size'      => (int) ( $row['size'] ?? 0 ),
 				'downloads' => (int) ( $totals[ $post->ID ] ?? 0 ),
+				'expires'   => Expiry::date( $post->ID ),
 			);
 		}
 		return $items;
@@ -278,6 +302,7 @@ class Cli {
 		if ( '' !== $error ) {
 			return self::result( 2, array( $error ) );
 		}
+		$expires  = (string) ( $assoc['expires'] ?? '' );
 		$title    = count( $args ) === 1 ? trim( (string) ( $assoc['title'] ?? '' ) ) : '';
 		$lines    = array();
 		$added_at = array();
@@ -289,6 +314,9 @@ class Cli {
 				/* translators: 1: the path as given, 2: why it was refused. */
 				$lines[] = sprintf( __( 'Refused %1$s: %2$s', 'performant-document-library' ), $path, $id->get_error_message() );
 				continue;
+			}
+			if ( '' !== $expires ) {
+				update_post_meta( $id, DocumentType::META_EXPIRES, $expires );
 			}
 			++$added;
 			$added_at[ count( $lines ) ] = true;
@@ -318,6 +346,9 @@ class Cli {
 		}
 		if ( isset( $assoc['access'] ) && ! in_array( $assoc['access'], array( 'public', 'members' ), true ) ) {
 			return __( 'Unknown --access: use public or members.', 'performant-document-library' );
+		}
+		if ( isset( $assoc['expires'] ) && '' === Expiry::clean( $assoc['expires'] ) ) {
+			return __( 'Unknown --expires: use a real date as YYYY-MM-DD.', 'performant-document-library' );
 		}
 		foreach ( $args as $path ) {
 			if ( ! file_exists( $path ) ) {
@@ -503,6 +534,35 @@ class Cli {
 		/* translators: %s: the transport error's code and message. */
 		$line = sprintf( __( 'The check could not reach this site from itself: %s. Try again, or ask your host.', 'performant-document-library' ), $result['error'] );
 		return self::result( 1, array( $line, 'unknown' ) );
+	}
+
+	/**
+	 * Set or clear one document's end date; exit 2 and no change for a usage error.
+	 *
+	 * @param string[]             $args  Positional arguments: the document ID.
+	 * @param array<string,string> $assoc Named arguments: date or clear.
+	 * @return array{code:int,lines:string[],items:array<int,array<string,mixed>>}
+	 */
+	public function run_expiry( array $args, array $assoc ): array {
+		Lifecycle::maybe_set_up_site();
+		$id    = isset( $args[0] ) ? absint( $args[0] ) : 0;
+		$clear = isset( $assoc['clear'] );
+		$date  = isset( $assoc['date'] ) ? Expiry::clean( $assoc['date'] ) : '';
+		if ( $id < 1 || DocumentType::POST_TYPE !== get_post_type( $id ) ) {
+			return self::result( 2, array( __( 'That is not a document.', 'performant-document-library' ) ) );
+		}
+		if ( isset( $assoc['date'] ) === $clear ) {
+			return self::result( 2, array( __( 'Give one of --date=<YYYY-MM-DD> or --clear.', 'performant-document-library' ) ) );
+		}
+		if ( ! $clear && '' === $date ) {
+			return self::result( 2, array( __( 'Unknown --date: use a real date as YYYY-MM-DD.', 'performant-document-library' ) ) );
+		}
+		if ( $clear ) {
+			delete_post_meta( $id, DocumentType::META_EXPIRES );
+			return self::result( 0, array( __( 'Cleared.', 'performant-document-library' ) ) );
+		}
+		update_post_meta( $id, DocumentType::META_EXPIRES, $date );
+		return self::result( 0, array( __( 'Set.', 'performant-document-library' ) ) );
 	}
 
 	/**

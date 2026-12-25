@@ -22,7 +22,7 @@ class CliRegistrationTest extends WP_UnitTestCase {
 		\WP_CLI::$commands = array();
 	}
 
-	public function test_registers_exactly_the_five_spec_f6_commands() {
+	public function test_registers_exactly_the_spec_f6_commands() {
 		Cli::register();
 
 		$names = \WP_CLI::$commands;
@@ -31,6 +31,7 @@ class CliRegistrationTest extends WP_UnitTestCase {
 			array(
 				'performant-docs add',
 				'performant-docs add-version',
+				'performant-docs expiry',
 				'performant-docs list',
 				'performant-docs protection',
 				'performant-docs verify',
