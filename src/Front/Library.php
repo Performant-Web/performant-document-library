@@ -131,6 +131,7 @@ class Library {
 			'col_version'    => __( 'Version', 'performant-document-library' ),
 			'col_date'       => __( 'Date', 'performant-document-library' ),
 			'col_file'       => __( 'File', 'performant-document-library' ),
+			'col_details'    => __( 'Details', 'performant-document-library' ),
 		);
 		$filtered = apply_filters( 'perfdocs_labels', $defaults );
 		// A filter that removes a key gets the default text, not an undefined-index notice.

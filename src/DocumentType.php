@@ -26,6 +26,8 @@ class DocumentType {
 
 	const META_EXPIRES = '_perfdocs_expires';
 
+	const META_EXTRA = '_perfdocs_extra';
+
 	const DESCRIPTION_MAX = 1000;
 
 	/**
@@ -159,6 +161,17 @@ class DocumentType {
 				'single'            => true,
 				'show_in_rest'      => false,
 				'sanitize_callback' => static fn( $v ): string => Expiry::clean( $v ),
+				'auth_callback'     => $auth,
+			)
+		);
+		register_post_meta(
+			self::POST_TYPE,
+			self::META_EXTRA,
+			array(
+				'type'              => 'string',
+				'single'            => true,
+				'show_in_rest'      => false,
+				'sanitize_callback' => static fn( $v ): string => ExtraDetails::encode( ExtraDetails::clean( (array) json_decode( is_string( $v ) ? $v : '', true ) ) ),
 				'auth_callback'     => $auth,
 			)
 		);

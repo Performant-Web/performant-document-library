@@ -14,6 +14,7 @@ use Performant\DocumentLibrary\Admin\EditorBoxes;
 use Performant\DocumentLibrary\Core\Events;
 use Performant\DocumentLibrary\Documents;
 use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\ExtraDetails;
 use Performant\DocumentLibrary\Status;
 use Performant\DocumentLibrary\Store;
 use Performant\DocumentLibrary\Upload;
@@ -238,6 +239,26 @@ class DocumentEditorTest extends WP_UnitTestCase {
 		$this->assertSame( 'members', DocumentType::access( $id ) );
 		$this->assertSame( 'Rev Z', ( (array) Versions::current( $id ) )['label'] );
 		$this->assertSame( 'AB-1234-datasheet.pdf Rev Z', get_post( $id )->post_excerpt );
+	}
+
+	public function test_extra_details_are_saved_in_order_and_deleted_when_empty() {
+		$id = $this->doc();
+		$this->with_nonce( $id );
+		$_POST['perfdocs_extra'] = array(
+			array(
+				'name'  => 'Part',
+				'value' => 'AB-1',
+			),
+			array(
+				'name'  => 'Pressure',
+				'value' => '10 bar',
+			),
+		);
+		$this->save( $id );
+		$this->assertSame( array( 'Part', 'Pressure' ), array_column( ExtraDetails::read( $id ), 'name' ) );
+		$_POST['perfdocs_extra'] = array( array( 'name' => '' ) );
+		$this->save( $id );
+		$this->assertFalse( metadata_exists( 'post', $id, DocumentType::META_EXTRA ) );
 	}
 
 	public function test_a_new_version_costs_few_queries() {

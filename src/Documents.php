@@ -203,7 +203,7 @@ class Documents {
 				Events::failure( 'write_failed', array( 'document' => $doc_id ) );
 			}
 		}
-		self::write_post( $doc_id, trim( (string) $file['file_name'] . ' ' . $label ), $date );
+		self::write_post( $doc_id, self::excerpt( $doc_id, (string) $file['file_name'], $label ), $date );
 		/**
 		 * Fires after a version was added and is current.
 		 *
@@ -255,6 +255,37 @@ class Documents {
 	}
 
 	/**
+	 * The search text: "<file name> <label>", then each extra detail's value (never its name).
+	 *
+	 * @param int    $doc_id    Document ID.
+	 * @param string $file_name Current file name.
+	 * @param string $label     Current label.
+	 */
+	private static function excerpt( int $doc_id, string $file_name, string $label ): string {
+		$parts = array( trim( $file_name . ' ' . $label ) );
+		foreach ( ExtraDetails::read( $doc_id ) as $detail ) {
+			$parts[] = $detail['value'];
+		}
+		return trim( implode( ' ', $parts ) );
+	}
+
+	/**
+	 * Rewrite the excerpt after the extra details changed (one update, no save hooks).
+	 *
+	 * @param int $doc_id Document ID.
+	 */
+	public static function sync_excerpt( int $doc_id ): void {
+		global $wpdb;
+		$current = Versions::current( $doc_id );
+		if ( ! $current || is_wp_error( $current ) ) {
+			return;
+		}
+		$row = (array) $current;
+		$wpdb->update( $wpdb->posts, array( 'post_excerpt' => self::excerpt( $doc_id, (string) $row['file_name'], (string) $row['label'] ) ), array( 'ID' => $doc_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		clean_post_cache( $doc_id );
+	}
+
+	/**
 	 * Bring the excerpt and date in step with the current version.
 	 *
 	 * @param int $doc_id Document ID.
@@ -269,7 +300,7 @@ class Documents {
 			);
 		}
 		$row     = (array) $current;
-		$excerpt = trim( $row['file_name'] . ' ' . $row['label'] );
+		$excerpt = self::excerpt( $doc_id, (string) $row['file_name'], (string) $row['label'] );
 		$date    = (string) ( $row['version_date'] ?? '' );
 		self::write_post( $doc_id, $excerpt, $date );
 		return array(

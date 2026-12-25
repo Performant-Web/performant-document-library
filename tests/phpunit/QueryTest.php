@@ -8,6 +8,7 @@
 namespace Performant\DocumentLibrary\Tests;
 
 use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\ExtraDetails;
 use Performant\DocumentLibrary\Front\Query;
 use Performant\DocumentLibrary\Versions;
 use WP_UnitTestCase;
@@ -123,6 +124,38 @@ class QueryTest extends WP_UnitTestCase {
 		$this->assertSame( 100, mb_strlen( Query::request( array( 'dl_s' => str_repeat( 'ü', 150 ) ) )['s'] ) );
 	}
 
+	public function test_extra_details_column_and_search_text() {
+		perfdocs_fixture_small();
+		$rows = $this->list_for()['rows'];
+		$id   = (int) $rows[0]['id'];
+		$bare = (int) $rows[1]['id'];
+		$cur  = (array) Versions::current( $id );
+		$this->assertSame( trim( $cur['file_name'] . ' ' . $cur['label'] ), get_post( $id )->post_excerpt );
+		ExtraDetails::write(
+			$id,
+			array(
+				array(
+					'name'  => 'Part number',
+					'value' => 'AB-1234',
+				),
+				array(
+					'name'  => 'Pressure',
+					'value' => '10 bar',
+				),
+			)
+		);
+		$html = \Performant\DocumentLibrary\Front\LibraryTable::render( $this->list_for( array(), array( 'columns' => 'details' ) )['rows'], array( 'details' ), false, \Performant\DocumentLibrary\Front\Library::labels() );
+		$this->assertStringContainsString( '<th scope="col">Details</th>', $html );
+		$this->assertStringContainsString( 'Part number: AB-1234<br>Pressure: 10 bar</td>', $html );
+		$this->assertStringContainsString( '<td data-label="Details"></td>', $html );
+		$this->assertContains( get_the_title( $id ), $this->titles( $this->list_for( array( 'dl_s' => '10 bar' ) ) ) );
+		$this->assertNotContains( get_the_title( $id ), $this->titles( $this->list_for( array( 'dl_s' => 'Pressure' ) ) ) );
+		ExtraDetails::write( $id, array() );
+		$html = \Performant\DocumentLibrary\Front\LibraryTable::render( $this->list_for()['rows'], array( 'details' ), false, \Performant\DocumentLibrary\Front\Library::labels() );
+		$this->assertStringNotContainsString( 'Details', $html );
+		$this->assertNotSame( $bare, 0 );
+	}
+
 	public function test_sort_and_ignored_values() {
 		$ids    = perfdocs_fixture_small();
 		$result = $this->list_for( array( 'dl_sort' => 'date' ) );
@@ -162,7 +195,7 @@ class QueryTest extends WP_UnitTestCase {
 		$this->assertSame( 10, Query::settings( array( 'per_page' => '5' ) )['per_page'] );
 		$this->assertSame( 25, Query::settings( array() )['per_page'] );
 		$this->assertSame( array( 'file', 'date' ), Query::settings( array( 'columns' => 'file,date,file,bogus' ) )['columns'] );
-		$this->assertSame( Query::COLUMNS, Query::settings( array() )['columns'] );
+		$this->assertSame( Query::DEFAULT_COLUMNS, Query::settings( array() )['columns'] );
 		$defaults = Query::settings( array() );
 		$this->assertSame( 'title', $defaults['orderby'] );
 		$this->assertTrue( $defaults['search'] );
@@ -210,7 +243,7 @@ class QueryTest extends WP_UnitTestCase {
 		$this->assertLessThanOrEqual( 10, $wpdb->num_queries - $before );
 
 		$row = $result['rows'][0];
-		$this->assertSame( array( 'id', 'title', 'description', 'categories', 'types', 'version', 'date', 'ext', 'size', 'link' ), array_keys( $row ) );
+		$this->assertSame( array( 'id', 'title', 'description', 'categories', 'types', 'version', 'date', 'ext', 'size', 'details', 'link' ), array_keys( $row ) );
 		$this->assertNotSame( '', $row['ext'] );
 		$stored = array();
 		foreach ( $ids as $id ) {
