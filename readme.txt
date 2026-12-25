@@ -90,6 +90,7 @@ This plugin connects to no outside service and sends nothing to us or anyone els
 
 = 0.1.0 =
 * In development.
+* New: downloads can be resumed: a file link answers one byte range (`Range`, `If-Range`) with a 206 or 416; a resumed download is not counted twice.
 * New: `wp performant-docs` has the five commands in SPEC F6 (list, add, add-version, verify, protection) and no others; the internal run methods no longer show in `wp help`.
 * New: readme sections for installation, common questions and external services.
 * New: the Document Library block and the shortcodes `[performant_document_library]` and `[performant_document]`; styles load only on a page that shows the library.

@@ -39,9 +39,21 @@ class Download {
 		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? strtoupper( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) ) : 'GET';
 		$agent  = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
 		$match  = isset( $_SERVER['HTTP_IF_NONE_MATCH'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_IF_NONE_MATCH'] ) ) : '';
+		$range  = isset( $_SERVER['HTTP_RANGE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_RANGE'] ) ) : '';
+		$if_rng = isset( $_SERVER['HTTP_IF_RANGE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_IF_RANGE'] ) ) : '';
 		$user   = wp_get_current_user();
-		$answer = self::decide( wp_unslash( $_GET ), $method, $user->exists() ? $user : null, array( 'If-None-Match' => $match ) ); // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated field by field in decide().
-		if ( 200 === $answer->status && Counter::should_count( $method, $answer->is_manager, $agent, $answer->doc_id, $answer->version_id ) ) {
+		$answer = self::decide(
+			wp_unslash( $_GET ), // phpcs:ignore WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- validated field by field in decide().
+			$method,
+			$user->exists() ? $user : null,
+			array(
+				'If-None-Match' => $match,
+				'Range'         => $range,
+				'If-Range'      => $if_rng,
+			)
+		);
+		$counts = 200 === $answer->status || ( 206 === $answer->status && Counter::range_counts( array( $answer->offset, $answer->offset + $answer->length - 1 ), 0 ) );
+		if ( $counts && Counter::should_count( $method, $answer->is_manager, $agent, $answer->doc_id, $answer->version_id ) ) {
 			Counter::count( $answer->doc_id, $answer->version_id );
 		}
 		self::send( $answer, $method );
@@ -79,21 +91,22 @@ class Download {
 			$login->location = wp_login_url( self::link( $doc_id ) );
 			return $login;
 		}
-		return self::file_answer( $doc_id, $get, $has_v, $manager, $access, (string) ( $headers['If-None-Match'] ?? '' ) );
+		return self::file_answer( $doc_id, $get, $has_v, $manager, $access, $headers );
 	}
 
 	/**
 	 * Lines 5 and 7 to 10: the version, the file, the caching, the 200.
 	 *
-	 * @param int                 $doc_id  Document.
-	 * @param array<string,mixed> $get     Query string.
-	 * @param bool                $has_v   Whether v was sent.
-	 * @param bool                $manager Whether the requester manages.
-	 * @param string              $access  public or members.
-	 * @param string              $etag_in If-None-Match.
+	 * @param int                  $doc_id  Document.
+	 * @param array<string,mixed>  $get     Query string.
+	 * @param bool                 $has_v   Whether v was sent.
+	 * @param bool                 $manager Whether the requester manages.
+	 * @param string               $access  public or members.
+	 * @param array<string,string> $headers Request headers (If-None-Match, Range, If-Range).
 	 */
-	private static function file_answer( int $doc_id, array $get, bool $has_v, bool $manager, string $access, string $etag_in ): Answer {
-		$number = $has_v && is_string( $get['v'] ) && 1 === preg_match( '/^[1-9][0-9]*$/', $get['v'] ) ? (int) $get['v'] : 0;
+	private static function file_answer( int $doc_id, array $get, bool $has_v, bool $manager, string $access, array $headers ): Answer {
+		$etag_in = (string) ( $headers['If-None-Match'] ?? '' );
+		$number  = $has_v && is_string( $get['v'] ) && 1 === preg_match( '/^[1-9][0-9]*$/', $get['v'] ) ? (int) $get['v'] : 0;
 		if ( $has_v && ! $number ) {
 			return new Answer( 404 );
 		}
@@ -120,16 +133,17 @@ class Download {
 		}
 		$path = (string) Store::path( (string) $row['stored_name'] );
 		clearstatcache( true, $path );
+		$size   = (int) filesize( $path );
 		$inline = isset( $get['view'] ) && '1' === $get['view'] && in_array( strtolower( (string) $row['ext'] ), self::INLINE_TYPES, true );
 		$answer = new Answer(
 			200,
 			array(
 				'Content-Type'           => Upload::type_for( (string) $row['ext'] ),
-				'Content-Length'         => (string) filesize( $path ),
+				'Content-Length'         => (string) $size,
 				'Content-Disposition'    => self::disposition( (string) $row['file_name'], $inline ),
 				'ETag'                   => $etag,
 				'X-Content-Type-Options' => 'nosniff',
-				'Accept-Ranges'          => 'none',
+				'Accept-Ranges'          => 'bytes',
 			)
 		);
 		if ( 'members' === $access || $has_v ) {
@@ -140,7 +154,67 @@ class Download {
 		$answer->path       = $path;
 		$answer->doc_id     = $doc_id;
 		$answer->is_manager = $manager;
+		return self::apply_range( $answer, $headers, $size );
+	}
+
+	/**
+	 * F12: turn the 200 into a 206 or 416 when a usable Range asks for it.
+	 *
+	 * @param Answer               $answer  The 200.
+	 * @param array<string,string> $headers Request headers.
+	 * @param int                  $size    The file's size.
+	 */
+	private static function apply_range( Answer $answer, array $headers, int $size ): Answer {
+		$if_range = (string) ( $headers['If-Range'] ?? '' );
+		if ( '' !== $if_range && $if_range !== $answer->headers['ETag'] ) {
+			return $answer;
+		}
+		$range = self::range( (string) ( $headers['Range'] ?? '' ), $size );
+		if ( null === $range ) {
+			return $answer;
+		}
+		if ( array() === $range ) {
+			return new Answer(
+				416,
+				array(
+					'Content-Range' => 'bytes */' . $size,
+					'Accept-Ranges' => 'bytes',
+				)
+			);
+		}
+		$answer->status                    = 206;
+		$answer->offset                    = $range[0];
+		$answer->length                    = $range[1] - $range[0] + 1;
+		$answer->headers['Content-Range']  = 'bytes ' . $range[0] . '-' . $range[1] . '/' . $size;
+		$answer->headers['Content-Length'] = (string) $answer->length;
 		return $answer;
+	}
+
+	/**
+	 * Parse one byte range: [start, end] inclusive, array() when unsatisfiable, null when to be ignored.
+	 *
+	 * @param string $header The Range header.
+	 * @param int    $size   The file's size.
+	 * @return array<int,int>|null
+	 */
+	public static function range( string $header, int $size ): ?array {
+		if ( 1 !== preg_match( '/^bytes=(\d*)-(\d*)$/', trim( $header ), $m ) || ( '' === $m[1] && '' === $m[2] ) ) {
+			return null;
+		}
+		$last = $size - 1;
+		if ( '' === $m[1] ) { // Suffix: the last n bytes.
+			$n = strlen( $m[2] ) > 18 ? $size : (int) $m[2];
+			return 0 === $n || $size < 1 ? array() : array( max( 0, $size - $n ), $last );
+		}
+		if ( strlen( $m[1] ) > 18 ) {
+			return array();
+		}
+		$start = (int) $m[1];
+		$end   = '' === $m[2] || strlen( $m[2] ) > 18 ? $last : (int) $m[2];
+		if ( '' !== $m[2] && $end < $start ) {
+			return null;
+		}
+		return $start >= $size ? array() : array( $start, min( $end, $last ) );
 	}
 
 	/**
@@ -196,6 +270,8 @@ class Download {
 			wp_die( 'This document is not available.', '', array( 'response' => 404 ) );
 		} elseif ( 200 === $answer->status && 'HEAD' !== $method ) {
 			self::stream( $answer->path );
+		} elseif ( 206 === $answer->status && 'HEAD' !== $method ) {
+			self::stream( $answer->path, true, $answer->offset, $answer->length );
 		}
 		exit;
 	}
@@ -226,8 +302,10 @@ class Download {
 	 *
 	 * @param string $path          The file.
 	 * @param bool   $close_buffers Close every output buffer first (false only in tests, which hold their own).
+	 * @param int    $offset        First byte to send.
+	 * @param int    $length        Bytes to send, -1 for the rest.
 	 */
-	public static function stream( string $path, bool $close_buffers = true ): void {
+	public static function stream( string $path, bool $close_buffers = true, int $offset = 0, int $length = -1 ): void {
 		if ( $close_buffers ) {
 			while ( ob_get_level() ) {
 				ob_end_clean();
@@ -242,8 +320,17 @@ class Download {
 		if ( false === $handle ) {
 			return;
 		}
-		while ( ! feof( $handle ) ) {
-			echo fread( $handle, self::CHUNK ); // phpcs:ignore WordPress.Security.EscapeOutput, WordPress.WP.AlternativeFunctions -- file bytes, not markup.
+		if ( $offset > 0 ) {
+			fseek( $handle, $offset );
+		}
+		$left = $length;
+		while ( ! feof( $handle ) && 0 !== $left ) {
+			$chunk = fread( $handle, $left < 0 ? self::CHUNK : min( self::CHUNK, $left ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- streaming is the point.
+			if ( false === $chunk || '' === $chunk ) {
+				break;
+			}
+			$left -= $left < 0 ? 0 : strlen( $chunk );
+			echo $chunk; // phpcs:ignore WordPress.Security.EscapeOutput, WordPress.WP.AlternativeFunctions -- file bytes, not markup.
 			flush();
 		}
 		fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions

@@ -62,6 +62,20 @@ class Answer {
 	public int $doc_id = 0;
 
 	/**
+	 * First byte of a 206.
+	 *
+	 * @var int
+	 */
+	public int $offset = 0;
+
+	/**
+	 * Bytes of a 206; -1 is the whole file.
+	 *
+	 * @var int
+	 */
+	public int $length = -1;
+
+	/**
 	 * Whether the requester is a manager.
 	 *
 	 * @var bool
