@@ -207,7 +207,7 @@ class Status {
 	/**
 	 * The Documents counts, shared by the screen and GET /status: published, drafts, and published documents not public.
 	 *
-	 * @return array{published: int, drafts: int, members: int}
+	 * @return array{published: int, drafts: int, members: int, expired: int}
 	 */
 	public static function counts(): array {
 		$counts = (array) wp_count_posts( DocumentType::POST_TYPE );
@@ -215,6 +215,23 @@ class Status {
 			'published' => (int) ( $counts['publish'] ?? 0 ),
 			'drafts'    => (int) ( $counts['draft'] ?? 0 ) + (int) ( $counts['pending'] ?? 0 ) + (int) ( $counts['future'] ?? 0 ) + (int) ( $counts['private'] ?? 0 ),
 			'members'   => self::members_only_count(),
+			'expired'   => self::expired_count(),
+		);
+	}
+
+	/**
+	 * Published documents whose end date is earlier than today (SPEC F13): one COUNT with a meta join.
+	 */
+	public static function expired_count(): int {
+		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->posts} p INNER JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = %s WHERE p.post_type = %s AND p.post_status = 'publish' AND m.meta_value <> '' AND m.meta_value < %s",
+				DocumentType::META_EXPIRES,
+				DocumentType::POST_TYPE,
+				Expiry::today()
+			)
 		);
 	}
 

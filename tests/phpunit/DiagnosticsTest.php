@@ -9,6 +9,7 @@ namespace Performant\DocumentLibrary\Tests;
 
 use Performant\DocumentLibrary\Core\Diagnostics;
 use Performant\DocumentLibrary\DiagnosticFields;
+use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Status;
 use Performant\DocumentLibrary\Versions;
 use WP_UnitTestCase;
@@ -45,15 +46,43 @@ class DiagnosticsTest extends WP_UnitTestCase {
 		$by   = array_column( $rows, 'n', 'state' );
 
 		$this->assertSame( '9 published, 2 draft, 1 trashed', $fields['Documents'] );
-		$this->assertSame( '10 Everyone, 1 Logged-in users only', $fields['Access'] );
+		$this->assertSame( '10 Everyone, 1 Logged-in users only, 0 Chosen roles', $fields['Access'] );
 		$this->assertSame( sprintf( '%d current, %d superseded, %d removed', $by['current'] ?? 0, $by['superseded'] ?? 0, $by['removed'] ?? 0 ), $fields['Versions'] );
 		$this->assertSame( 'performant-document-library/ writable', $fields['Store'] );
 		$this->assertSame( 'loaded', $fields['fileinfo'] );
 		$this->assertSame( 'documents 2000, kept versions per document 20, version numbers 200', $fields['Caps'] );
 		$this->assertSame( 'unchecked', $fields['Folder protection'] );
 
-		$order = array( 'WordPress', 'PHP', 'Database', 'Web server', 'Site', 'Multisite', 'Plugin version', 'Keep data', 'Schema version', 'Active plugins', 'Theme', 'Job runner', 'Next clean-up', 'Documents', 'Access', 'Versions', 'Kept files size', 'Store', 'Folder protection', 'Missing files', 'Upload limit', 'max_file_uploads', 'fileinfo', 'Caps', 'Status', 'Recent events' );
+		$order = array( 'WordPress', 'PHP', 'Database', 'Web server', 'Site', 'Multisite', 'Plugin version', 'Keep data', 'Schema version', 'Active plugins', 'Theme', 'Job runner', 'Next clean-up', 'Documents', 'Access', 'Documents with an end date', 'Expired documents', 'Versions', 'Kept files size', 'Store', 'Folder protection', 'Missing files', 'Upload limit', 'max_file_uploads', 'fileinfo', 'Caps', 'Status', 'Recent events' );
 		$this->assertSame( $order, array_keys( $fields ) );
+	}
+
+	public function test_end_date_and_roles_lines_count() {
+		$ids = get_posts(
+			array(
+				'post_type'   => DocumentType::POST_TYPE,
+				'post_status' => 'publish',
+				'numberposts' => 2,
+				'fields'      => 'ids',
+			)
+		);
+		// The registered meta's sanitizer does not know `roles` yet, so write the row directly.
+		// phpcs:disable WordPress.DB
+		$GLOBALS['wpdb']->update(
+			$GLOBALS['wpdb']->postmeta,
+			array( 'meta_value' => 'roles' ),
+			array(
+				'post_id'  => $ids[0],
+				'meta_key' => DocumentType::META_ACCESS,
+			)
+		);
+		// phpcs:enable WordPress.DB
+		update_post_meta( $ids[0], DocumentType::META_EXPIRES, '2000-01-01' );
+		update_post_meta( $ids[1], DocumentType::META_EXPIRES, '2999-01-01' );
+		$fields = Status::diagnostics();
+		$this->assertStringEndsWith( '1 Chosen roles', $fields['Access'] );
+		$this->assertSame( '2', $fields['Documents with an end date'] );
+		$this->assertSame( '1', $fields['Expired documents'] );
 	}
 
 	public function test_the_text_names_no_document_file_or_path() {

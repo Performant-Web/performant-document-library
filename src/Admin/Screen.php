@@ -173,20 +173,24 @@ class Screen {
 		$published = $counts['published'];
 		$drafts    = $counts['drafts'];
 		$members   = $counts['members'];
+		$expired   = $counts['expired'];
 		echo '<h2>' . esc_html__( 'Documents', 'performant-document-library' ) . '</h2><p>';
 		/* translators: 1: published documents, 2: drafts, 3: documents for logged-in users only. */
 		$line = __( '%1$s, %2$s, %3$s.', 'performant-document-library' );
-		echo esc_html(
-			sprintf(
-				$line,
-				/* translators: %s: number of documents. */
-				sprintf( _n( '%s published', '%s published', $published, 'performant-document-library' ), number_format_i18n( $published ) ),
-				/* translators: %s: number of documents. */
-				sprintf( _n( '%s draft', '%s drafts', $drafts, 'performant-document-library' ), number_format_i18n( $drafts ) ),
-				/* translators: %s: number of documents. */
+		$text = sprintf(
+			$line,
+			/* translators: %s: number of documents. */
+			sprintf( _n( '%s published', '%s published', $published, 'performant-document-library' ), number_format_i18n( $published ) ),
+			/* translators: %s: number of documents. */
+			sprintf( _n( '%s draft', '%s drafts', $drafts, 'performant-document-library' ), number_format_i18n( $drafts ) ),
+			/* translators: %s: number of documents. */
 				sprintf( _n( '%s for logged-in users only', '%s for logged-in users only', $members, 'performant-document-library' ), number_format_i18n( $members ) )
-			)
 		);
+		if ( $expired > 0 ) {
+			/* translators: %s: number of documents past their end date. */
+			$text = rtrim( $text, '.' ) . sprintf( __( ', %s expired', 'performant-document-library' ), number_format_i18n( $expired ) ) . '.';
+		}
+		echo esc_html( $text );
 		echo '</p><p>';
 		$buttons = array(
 			array( 'edit.php?post_type=' . DocumentType::POST_TYPE, __( 'All documents', 'performant-document-library' ), '' ),

@@ -8,6 +8,7 @@
 namespace Performant\DocumentLibrary\Admin;
 
 use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\Expiry;
 use Performant\DocumentLibrary\ExtraDetails;
 use Performant\DocumentLibrary\Status;
 use Performant\DocumentLibrary\Store;
@@ -66,11 +67,45 @@ class EditorBoxes {
 		echo '<p><strong>' . esc_html__( 'Who can download', 'performant-document-library' ) . '</strong></p>';
 		printf( '<p><label><input type="radio" name="perfdocs_access" value="public"%s> %s</label><br>', checked( 'public', $access, false ), esc_html__( 'Everyone', 'performant-document-library' ) );
 		printf( '<label><input type="radio" name="perfdocs_access" value="members"%s> %s</label></p>', checked( 'members', $access, false ), esc_html__( 'Logged-in users only', 'performant-document-library' ) );
+		self::expiry_field( (int) $post->ID );
 		self::extra_rows( (int) $post->ID );
 		if ( 'auto-draft' !== $post->post_status ) {
 			echo '<p><label for="perfdocs-link"><strong>' . esc_html__( 'Link to this document', 'performant-document-library' ) . '</strong></label></p>';
 			printf( '<p><input type="text" id="perfdocs-link" class="large-text" readonly value="%s"> <button type="button" class="button" data-perfdocs-copy="perfdocs-link">%s</button></p>', esc_attr( self::link( (int) $post->ID ) ), esc_html__( 'Copy', 'performant-document-library' ) );
 		}
+	}
+
+	/**
+	 * The "Available until" field and what it means right now.
+	 *
+	 * @param int $doc_id Document ID.
+	 */
+	private static function expiry_field( int $doc_id ): void {
+		printf(
+			'<p><label for="perfdocs-expires"><strong>%1$s</strong></label><br><input type="date" name="perfdocs_expires" id="perfdocs-expires" value="%2$s"><br><span class="description">%3$s</span></p>',
+			esc_html__( 'Available until', 'performant-document-library' ),
+			esc_attr( Expiry::date( $doc_id ) ),
+			esc_html( self::expiry_text( $doc_id, false ) )
+		);
+	}
+
+	/**
+	 * "No end date" (or "No end" in the list), the date, or "Expired <date>".
+	 *
+	 * @param int  $doc_id Document ID.
+	 * @param bool $short  True for the list column.
+	 */
+	public static function expiry_text( int $doc_id, bool $short ): string {
+		$date = Expiry::date( $doc_id );
+		if ( '' === $date ) {
+			return $short ? __( 'No end', 'performant-document-library' ) : __( 'No end date', 'performant-document-library' );
+		}
+		$shown = (string) mysql2date( (string) get_option( 'date_format' ), $date );
+		if ( ! Expiry::is_expired( $doc_id ) ) {
+			return $short ? $shown : '';
+		}
+		/* translators: %s: a date. */
+		return sprintf( __( 'Expired %s', 'performant-document-library' ), $shown );
 	}
 
 	/**
@@ -105,7 +140,7 @@ class EditorBoxes {
 	 */
 	public static function versions_box( $post ): void {
 		foreach ( DocumentEditor::take_notices( 'editor' ) as $message ) {
-			printf( '<div class="notice notice-%1$s inline" data-perfdocs-notice><p>%2$s</p></div>', esc_attr( 'success' === $message['type'] ? 'success' : 'error' ), esc_html( $message['text'] ) );
+			printf( '<div class="notice notice-%1$s inline" data-perfdocs-notice><p>%2$s</p></div>', esc_attr( in_array( $message['type'], array( 'success', 'warning' ), true ) ? $message['type'] : 'error' ), esc_html( $message['text'] ) );
 		}
 		$rows = Versions::for_document( (int) $post->ID );
 		if ( is_wp_error( $rows ) ) {

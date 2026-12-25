@@ -444,7 +444,7 @@ class DocumentEditorTest extends WP_UnitTestCase {
 			'date'                       => 'Date',
 		);
 		$this->assertSame(
-			array( 'cb', 'title', 'taxonomy-perfdocs_category', 'taxonomy-perfdocs_type', 'perfdocs_access', 'perfdocs_version', 'perfdocs_file', 'perfdocs_downloads', 'date' ),
+			array( 'cb', 'title', 'taxonomy-perfdocs_category', 'taxonomy-perfdocs_type', 'perfdocs_access', 'perfdocs_expires', 'perfdocs_version', 'perfdocs_file', 'perfdocs_downloads', 'date' ),
 			array_keys( $this->editor->list_columns( $base ) )
 		);
 	}
@@ -530,5 +530,50 @@ class DocumentEditorTest extends WP_UnitTestCase {
 		$this->assertSame( '—', $cells['perfdocs_version'] );
 		$this->assertSame( '—', $cells['perfdocs_file'] );
 		$this->assertSame( '—', $cells['perfdocs_downloads'] );
+	}
+
+	private function expires_cell( int $id ): string {
+		ob_start();
+		$this->editor->list_cell( 'perfdocs_expires', $id );
+		return (string) ob_get_clean();
+	}
+
+	public function test_an_unreal_end_date_is_dropped_with_an_error() {
+		$id = $this->doc( 'draft' );
+		update_post_meta( $id, DocumentType::META_EXPIRES, '2027-01-01' );
+		$this->with_nonce( $id );
+		$_POST['perfdocs_expires'] = '2026-02-30';
+		$this->save( $id );
+		$this->assertSame( '', (string) get_post_meta( $id, DocumentType::META_EXPIRES, true ) );
+		$this->assertContains( "That end date isn't a real date.", $this->messages() );
+	}
+
+	public function test_a_past_end_date_is_saved_with_a_warning_and_shows_expired() {
+		$id        = $this->doc( 'draft' );
+		$yesterday = wp_date( 'Y-m-d', time() - DAY_IN_SECONDS );
+		$this->with_nonce( $id );
+		$_POST['perfdocs_expires'] = $yesterday;
+		$this->save( $id );
+		$this->assertSame( $yesterday, get_post_meta( $id, DocumentType::META_EXPIRES, true ) );
+		$this->assertContains( "This date has passed: visitors can't download this document.", $this->messages() );
+		$this->assertSame( 'Expired ' . mysql2date( get_option( 'date_format' ), $yesterday ), $this->expires_cell( $id ) );
+		ob_start();
+		EditorBoxes::document_box( get_post( $id ) );
+		$this->assertStringContainsString( 'Expired ' . mysql2date( get_option( 'date_format' ), $yesterday ), (string) ob_get_clean() );
+	}
+
+	public function test_an_empty_end_date_deletes_it_and_the_cell_says_no_end() {
+		$id = $this->doc( 'draft' );
+		update_post_meta( $id, DocumentType::META_EXPIRES, '2999-01-01' );
+		$this->assertSame( mysql2date( get_option( 'date_format' ), '2999-01-01' ), $this->expires_cell( $id ) );
+		$this->with_nonce( $id );
+		$_POST['perfdocs_expires'] = '';
+		$this->save( $id );
+		$this->assertSame( '', (string) get_post_meta( $id, DocumentType::META_EXPIRES, true ) );
+		$this->assertSame( array(), $this->messages() );
+		$this->assertSame( 'No end', $this->expires_cell( $id ) );
+		ob_start();
+		EditorBoxes::document_box( get_post( $id ) );
+		$this->assertStringContainsString( 'No end date', (string) ob_get_clean() );
 	}
 }

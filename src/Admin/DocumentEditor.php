@@ -8,6 +8,7 @@
 namespace Performant\DocumentLibrary\Admin;
 
 use Performant\DocumentLibrary\Documents;
+use Performant\DocumentLibrary\Expiry;
 use Performant\DocumentLibrary\ExtraDetails;
 use Performant\DocumentLibrary\Front\LibraryTable;
 use Performant\DocumentLibrary\DocumentType;
@@ -226,6 +227,7 @@ class DocumentEditor {
 			update_post_meta( $post_id, DocumentType::META_ACCESS, $access );
 		}
 		$this->save_extra( $post_id );
+		$this->save_expiry( $post_id );
 		$version = absint( $_POST['perfdocs_current_id'] ?? 0 );
 		$row     = $version ? Versions::get( $version ) : null;
 		if ( ! $row || is_wp_error( $row ) || (int) ( (array) $row )['doc_id'] !== $post_id || 'removed' === ( (array) $row )['state'] ) {
@@ -233,6 +235,38 @@ class DocumentEditor {
 		}
 		Versions::update_meta( $version, $this->text( 'perfdocs_current_label', 40 ), $this->text( 'perfdocs_current_date', 10 ), $this->text( 'perfdocs_current_note', 200 ) );
 		Documents::sync_post( $post_id );
+	}
+
+	/**
+	 * Store the end date: empty clears it, an unreal date clears it with an error, a past date is kept with a warning.
+	 *
+	 * @param int $post_id Document ID.
+	 */
+	private function save_expiry( int $post_id ): void {
+		if ( $post_id < 1 || ! isset( $_POST['perfdocs_expires'] ) || ! is_string( $_POST['perfdocs_expires'] ) ) {
+			return;
+		}
+		$raw   = trim( sanitize_text_field( wp_unslash( $_POST['perfdocs_expires'] ) ) );
+		$date  = Expiry::clean( $raw );
+		$notes = array();
+		if ( '' === $date ) {
+			delete_post_meta( $post_id, DocumentType::META_EXPIRES );
+			if ( '' !== $raw ) {
+				$notes[] = array(
+					'type' => 'error',
+					'text' => __( "That end date isn't a real date.", 'performant-document-library' ),
+				);
+			}
+		} else {
+			update_post_meta( $post_id, DocumentType::META_EXPIRES, $date );
+			if ( $date < Expiry::today() ) {
+				$notes[] = array(
+					'type' => 'warning',
+					'text' => __( "This date has passed: visitors can't download this document.", 'performant-document-library' ),
+				);
+			}
+		}
+		$this->queue( $notes, 'editor' );
 	}
 
 	/**
@@ -299,6 +333,7 @@ class DocumentEditor {
 		$date = $columns['date'] ?? null;
 		unset( $columns['date'] );
 		$columns['perfdocs_access']    = __( 'Who can download', 'performant-document-library' );
+		$columns['perfdocs_expires']   = __( 'Available until', 'performant-document-library' );
 		$columns['perfdocs_version']   = __( 'Current version', 'performant-document-library' );
 		$columns['perfdocs_file']      = __( 'File', 'performant-document-library' );
 		$columns['perfdocs_downloads'] = __( 'Downloads', 'performant-document-library' );
@@ -332,6 +367,10 @@ class DocumentEditor {
 				'totals'  => Versions::totals_for( $ids ),
 				'seen'    => array_flip( $ids ),
 			);
+		}
+		if ( 'perfdocs_expires' === $column ) {
+			echo esc_html( EditorBoxes::expiry_text( $post_id, true ) );
+			return;
 		}
 		$dash = '—';
 		if ( 'perfdocs_downloads' === $column ) {

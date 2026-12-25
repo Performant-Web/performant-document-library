@@ -103,6 +103,35 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertSame( 2, $this->cli->run_list( array(), array( 'access' => 'nobody' ) )['code'] );
 	}
 
+	public function test_expiry_sets_clears_and_refuses() {
+		$id = self::factory()->post->create( array( 'post_type' => DocumentType::POST_TYPE ) );
+		$this->assertSame( 0, $this->cli->run_expiry( array( (string) $id ), array( 'date' => '2027-01-31' ) )['code'] );
+		$this->assertSame( '2027-01-31', get_post_meta( $id, DocumentType::META_EXPIRES, true ) );
+		$this->assertSame( 2, $this->cli->run_expiry( array( (string) $id ), array( 'date' => '2027-13-01' ) )['code'] );
+		$this->assertSame( 2, $this->cli->run_expiry( array( (string) $id ), array() )['code'] );
+		$both = $this->cli->run_expiry(
+			array( (string) $id ),
+			array(
+				'date'  => '2027-02-01',
+				'clear' => true,
+			)
+		);
+		$this->assertSame( 2, $both['code'] );
+		$this->assertSame( 2, $this->cli->run_expiry( array( '999999' ), array( 'date' => '2027-01-31' ) )['code'] );
+		$this->assertSame( '2027-01-31', get_post_meta( $id, DocumentType::META_EXPIRES, true ) );
+		$this->assertSame( 0, $this->cli->run_expiry( array( (string) $id ), array( 'clear' => true ) )['code'] );
+		$this->assertSame( '', (string) get_post_meta( $id, DocumentType::META_EXPIRES, true ) );
+	}
+
+	public function test_add_with_expires_stores_it_and_list_shows_it() {
+		$this->assertSame( 2, $this->cli->run_add( array( $this->dir . '/a.pdf' ), array( 'expires' => '2027-02-30' ) )['code'] );
+		$this->assertSame( 0, $this->count_docs() );
+		$this->assertSame( 0, $this->cli->run_add( array( $this->dir . '/a.pdf' ), array( 'expires' => '2027-01-31' ) )['code'] );
+		$items = $this->cli->run_list( array(), array() )['items'];
+		$this->assertSame( '2027-01-31', $items[0]['expires'] );
+		$this->assertSame( 'expires', array_key_last( $items[0] ) );
+	}
+
 	public function test_list_with_no_documents_is_empty_and_succeeds() {
 		$result = $this->cli->run_list( array(), array() );
 		$this->assertSame( 0, $result['code'] );
