@@ -241,8 +241,12 @@ class BulkAdd {
 			'popular_cats'  => array(),
 			'disabled'      => false,
 		);
+		$own  = wp_list_filter( $terms, array( 'taxonomy' => $taxonomy ) );
+		if ( ! $own ) {
+			return; // A heading with nothing under it only confuses.
+		}
 		echo '<fieldset><legend>' . esc_html( $heading ) . '</legend><ul>';
-		echo ( new \Walker_Category_Checklist() )->walk( wp_list_filter( $terms, array( 'taxonomy' => $taxonomy ) ), 0, $args ); // phpcs:ignore WordPress.Security.EscapeOutput -- WordPress's walker escapes its own markup.
+		echo ( new \Walker_Category_Checklist() )->walk( $own, 0, $args ); // phpcs:ignore WordPress.Security.EscapeOutput -- WordPress's walker escapes its own markup.
 		echo '</ul></fieldset>';
 	}
 }
