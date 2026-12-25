@@ -48,6 +48,7 @@ class Query {
 			'search'          => self::flag( $raw['search'] ?? null, true ),
 			'filters'         => self::flag( $raw['filters'] ?? null, true ),
 			'open_in_browser' => self::flag( $raw['open_in_browser'] ?? null, false ),
+			'per_page_choice' => self::flag( $raw['per_page_choice'] ?? null, false ),
 		);
 	}
 
@@ -61,13 +62,29 @@ class Query {
 	public static function request( array $get, array $settings = array() ): array {
 		$sort = self::text( $get['dl_sort'] ?? '' );
 		$page = self::whole( $get['dl_page'] ?? '' );
+		$per  = self::whole( $get['dl_per'] ?? '' );
+		$base = (int) ( $settings['per_page'] ?? 25 );
+		$ok   = ! empty( $settings['per_page_choice'] ) && in_array( $per, self::per_page_choices( $base ), true );
 		return array(
 			's'    => mb_substr( trim( sanitize_text_field( self::text( $get['dl_s'] ?? '' ) ) ), 0, self::SEARCH_MAX ),
 			'cat'  => self::our_term( $get['dl_cat'] ?? '', DocumentType::CATEGORY ),
 			'type' => self::our_term( $get['dl_type'] ?? '', DocumentType::TYPE ),
 			'sort' => in_array( $sort, self::ORDERS, true ) ? $sort : (string) ( $settings['orderby'] ?? 'title' ),
 			'page' => max( 1, $page ),
+			'per'  => $ok ? $per : $base,
 		);
+	}
+
+	/**
+	 * The page sizes a visitor may choose (F8): 10, 25, 50, 100 and the block's own, ascending.
+	 *
+	 * @param int $per_page The block's cleaned page size.
+	 * @return int[]
+	 */
+	public static function per_page_choices( int $per_page ): array {
+		$choices = array_unique( array( 10, 25, 50, 100, $per_page ) );
+		sort( $choices );
+		return $choices;
 	}
 
 	/**
@@ -151,7 +168,7 @@ class Query {
 		$args = array(
 			'post_type'              => DocumentType::POST_TYPE,
 			'post_status'            => 'publish',
-			'posts_per_page'         => (int) $settings['per_page'],
+			'posts_per_page'         => (int) ( $request['per'] ?? $settings['per_page'] ),
 			'ignore_sticky_posts'    => true,
 			'update_post_term_cache' => true,
 			'update_post_meta_cache' => true,

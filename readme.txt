@@ -17,7 +17,7 @@ It is a library for spec sheets, manuals and datasheets. Each document has one l
 
 = Putting it on a page =
 
-Add the "Document Library" block, or write `[performant_document_library]`. Settings (block panel "Library", or shortcode attributes): `categories` and `types` (ids or slugs, separated by commas; empty: all), `columns` (`category,type,version,date,file`, in the order you write them), `per_page` (10 to 100, default 25), `orderby` (`title` or `date`), `search` and `filters` (`true` or `false`), `open_in_browser` (`true` or `false`).
+Add the "Document Library" block, or write `[performant_document_library]`. Settings (block panel "Library", or shortcode attributes): `categories` and `types` (ids or slugs, separated by commas; empty: all), `columns` (`category,type,version,date,file`, in the order you write them), `per_page` (10 to 100, default 25), `orderby` (`title` or `date`), `search` and `filters` (`true` or `false`), `open_in_browser` (`true` or `false`), `per_page_choice` (`true` or `false`: visitors choose how many documents a page shows; the choice is kept in the address only).
 
 `[performant_document id="123"]` prints a link to one document, "Title (PDF, 1.2 MB)", or the words you give in `text="…"`. It prints nothing when the document isn't listed for the visitor.
 
@@ -91,6 +91,7 @@ This plugin connects to no outside service and sends nothing to us or anyone els
 = 0.1.0 =
 * In development.
 * New: downloads can be resumed: a file link answers one byte range (`Range`, `If-Range`) with a 206 or 416; a resumed download is not counted twice.
+* New: visitors can choose how many documents a page shows (`per_page_choice`); the choice is kept in the address only.
 * New: `wp performant-docs` has the five commands in SPEC F6 (list, add, add-version, verify, protection) and no others; the internal run methods no longer show in `wp help`.
 * New: readme sections for installation, common questions and external services.
 * New: the Document Library block and the shortcodes `[performant_document_library]` and `[performant_document]`; styles load only on a page that shows the library.

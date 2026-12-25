@@ -1,6 +1,6 @@
 /* Performant Document Library: the library's results without a page load (SPEC F4). Each container is independent. */
 ( function () {
-	var KEYS = [ 'dl_s', 'dl_cat', 'dl_type', 'dl_sort', 'dl_page' ];
+	var KEYS = [ 'dl_s', 'dl_cat', 'dl_type', 'dl_sort', 'dl_page', 'dl_per' ];
 
 	function init( box ) {
 		var form = box.querySelector( 'form' );
@@ -46,7 +46,7 @@
 			Object.keys( settings ).forEach( function ( key ) {
 				url.searchParams.set( key, settings[ key ] );
 			} );
-			[ [ 'dl_s', 's' ], [ 'dl_cat', 'cat' ], [ 'dl_type', 'type' ], [ 'dl_sort', 'sort' ], [ 'dl_page', 'page' ] ].forEach( function ( pair ) {
+			[ [ 'dl_s', 's' ], [ 'dl_cat', 'cat' ], [ 'dl_type', 'type' ], [ 'dl_sort', 'sort' ], [ 'dl_page', 'page' ], [ 'dl_per', 'per' ] ].forEach( function ( pair ) {
 				if ( dl[ pair[ 0 ] ] ) {
 					url.searchParams.set( pair[ 1 ], dl[ pair[ 0 ] ] );
 				}

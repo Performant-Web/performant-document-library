@@ -115,6 +115,14 @@
 					'performant-document-library'
 				)
 			),
+			toggle(
+				props,
+				'per_page_choice',
+				__(
+					'Visitors choose how many per page',
+					'performant-document-library'
+				)
+			),
 		];
 	}
 

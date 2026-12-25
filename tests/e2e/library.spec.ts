@@ -104,3 +104,36 @@ test.describe( 'Library with JavaScript', () => {
 		await expect( page.locator( '.perfdocs-table tbody tr' ) ).toHaveCount( 1 );
 	} );
 } );
+
+test.describe( 'Page size chosen by the visitor', () => {
+	test.use( { javaScriptEnabled: true } );
+
+	let url = '';
+
+	test.beforeAll( async ( { requestUtils } ) => {
+		await setPluginStatus( requestUtils, 'active' );
+		testsCli( `wp eval-file ${ FIXTURES } small` );
+		const page = await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/pages',
+			data: { title: 'Library per page', status: 'publish', content: '[performant_document_library per_page_choice="1"]' },
+		} );
+		url = page.link;
+	} );
+
+	test.afterAll( async () => {
+		testsCli( `wp eval 'require "${ FIXTURES }"; perfdocs_fixture_clear();'` );
+	} );
+
+	test( 'the choice lives in the address only', async ( { page, context } ) => {
+		await page.goto( url );
+		await page.getByLabel( 'Documents per page' ).selectOption( '10' );
+		await expect( page ).toHaveURL( /dl_per=10/ );
+		await expect( page.locator( '.perfdocs-results' ) ).not.toHaveAttribute( 'aria-busy', 'true' );
+		await expect( page.locator( '.perfdocs-count' ) ).toHaveText( 'Showing 1–8 of 8 documents' );
+		expect( ( await context.cookies() ).filter( ( c ) => /perfdocs|dl_/.test( c.name ) ) ).toEqual( [] );
+		// WordPress core's emoji script keeps one sessionStorage entry of its own; none of ours may exist.
+		const keys = await page.evaluate( () => [ ...Object.keys( localStorage ), ...Object.keys( sessionStorage ) ] );
+		expect( keys.filter( ( key ) => key !== 'wpEmojiSettingsSupports' ) ).toEqual( [] );
+	} );
+} );

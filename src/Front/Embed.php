@@ -107,6 +107,10 @@ class Embed {
 				'type'    => 'boolean',
 				'default' => false,
 			),
+			'per_page_choice' => array(
+				'type'    => 'boolean',
+				'default' => false,
+			),
 		);
 	}
 

@@ -101,6 +101,22 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 400, $this->get( array( 'categories' => 'pumps' ) )->get_status() );
 	}
 
+	public function test_per_choice() {
+		perfdocs_fixture_large( 60 );
+		foreach ( array( '500', 'abc' ) as $value ) {
+			$response = $this->get( array( 'per' => $value ) );
+			$this->assertSame( 400, $response->get_status() );
+			$this->assertSame( 'per', $response->get_data()['data']['param'] );
+		}
+		$data = $this->get(
+			array(
+				'per'             => '50',
+				'per_page_choice' => '1',
+			)
+		)->get_data();
+		$this->assertSame( 2, $data['pages'] );
+	}
+
 	public function test_budget_and_no_stored_names() {
 		perfdocs_fixture_large( 30 );
 		wp_cache_flush();

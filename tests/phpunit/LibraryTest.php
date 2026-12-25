@@ -73,6 +73,21 @@ class LibraryTest extends WP_UnitTestCase {
 		$this->assertDoesNotMatchRegularExpression( '/[0-9a-f]{32}/', $html );
 	}
 
+	public function test_per_page_select() {
+		perfdocs_fixture_large( 60 );
+		$html = $this->html(
+			array(
+				'per_page'        => '25',
+				'per_page_choice' => '1',
+			),
+			array( 'dl_per' => '50' )
+		);
+		$this->assertStringContainsString( '>Documents per page</label>', $html );
+		$this->assertStringContainsString( '<option value="50" selected=\'selected\'>50</option>', $html );
+		$this->assertStringContainsString( 'Showing 1–50 of 60 documents', $html );
+		$this->assertStringNotContainsString( 'dl_per', $this->html( array( 'per_page' => '25' ), array( 'dl_per' => '50' ) ) );
+	}
+
 	public function test_columns_and_file_cell() {
 		perfdocs_fixture_small();
 		$html = $this->html( array( 'columns' => 'file,date' ) );
