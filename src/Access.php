@@ -33,6 +33,44 @@ class Access {
 	}
 
 	/**
+	 * Every role of this site, then the stored slugs that no longer exist, as slug => label.
+	 *
+	 * @param string[] $stored Slugs stored on a document.
+	 * @return array<string,string>
+	 */
+	public static function role_choices( array $stored = array() ): array {
+		$choices = array();
+		foreach ( wp_roles()->get_names() as $slug => $name ) {
+			$choices[ (string) $slug ] = translate_user_role( $name );
+		}
+		foreach ( $stored as $slug ) {
+			if ( ! isset( $choices[ $slug ] ) ) {
+				/* translators: %s: a role slug. */
+				$choices[ $slug ] = sprintf( __( '%s (no longer exists)', 'performant-document-library' ), $slug );
+			}
+		}
+		return $choices;
+	}
+
+	/**
+	 * The posted role slugs worth keeping: well-formed, and a current role or one already stored.
+	 *
+	 * @param mixed    $posted Raw posted value.
+	 * @param string[] $stored Slugs already stored on the document.
+	 * @return string[]
+	 */
+	public static function clean_posted( $posted, array $stored = array() ): array {
+		$kept = array();
+		foreach ( is_array( $posted ) ? $posted : array() as $slug ) {
+			$slug = is_string( $slug ) ? wp_unslash( $slug ) : '';
+			if ( 1 === preg_match( self::SLUG, $slug ) && ( wp_roles()->is_role( $slug ) || in_array( $slug, $stored, true ) ) && ! in_array( $slug, $kept, true ) ) {
+				$kept[] = $slug;
+			}
+		}
+		return $kept;
+	}
+
+	/**
 	 * Whether the user manages documents.
 	 *
 	 * @param WP_User|null $user The user, null when logged out.

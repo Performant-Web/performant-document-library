@@ -90,7 +90,7 @@ This plugin connects to no outside service and sends nothing to us or anyone els
 
 = 0.1.0 =
 * In development.
-* New: the access rule for documents limited to chosen roles (`_perfdocs_access` = `roles`, one `_perfdocs_role` row per role): only a logged-in user with one of those roles on this site, or a manager, gets the file, sees it in the library or in `[performant_document]`; anyone else logged in gets a 404. The editor field comes later.
+* New: the access rule for documents limited to chosen roles (`_perfdocs_access` = `roles`, one `_perfdocs_role` row per role): only a logged-in user with one of those roles on this site, or a manager, gets the file, sees it in the library or in `[performant_document]`; anyone else logged in gets a 404. Choose them in the editor (a third "Who can download" choice, "Chosen roles"), in "Add several at once", and with WP-CLI `add --access=roles --role=<slugs>`.
 * New: the grid layout: `layout="grid"` shows one card a document, 1 to 6 columns, with the content you choose (`card`).
 * New: downloads can be resumed: a file link answers one byte range (`Range`, `If-Range`) with a 206 or 416; a resumed download is not counted twice.
 * New: visitors can choose how many documents a page shows (`per_page_choice`); the choice is kept in the address only.
