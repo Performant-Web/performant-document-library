@@ -7,6 +7,7 @@
 
 namespace Performant\DocumentLibrary\Tests;
 
+use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Versions;
 use WP_UnitTestCase;
 
@@ -105,5 +106,18 @@ class EmbedTest extends WP_UnitTestCase {
 		$this->assertFalse( wp_style_is( 'perfdocs-library', 'registered' ) );
 		do_shortcode( '[performant_document_library]' );
 		$this->assertTrue( wp_style_is( 'perfdocs-library', 'enqueued' ) );
+	}
+
+	public function test_one_document_shortcode_follows_chosen_roles() {
+		perfdocs_fixture_small();
+		$doc = perfdocs_fixture_document( 'Editors only sheet', 'publish', 'roles', '2026-02-01' );
+		add_post_meta( $doc, DocumentType::META_ROLE, 'editor' );
+		perfdocs_fixture_version( $doc, dirname( __DIR__ ) . '/fixtures/documents/files/AB-1234-datasheet.pdf', 'editors.pdf', '2026-02-01' );
+		$code = '[performant_document id="' . $doc . '"]';
+		$this->assertSame( '', do_shortcode( $code ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( '', do_shortcode( $code ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( 1, substr_count( do_shortcode( $code ), '<a href=' ) );
 	}
 }

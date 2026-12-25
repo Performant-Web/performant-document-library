@@ -7,6 +7,7 @@
 
 namespace Performant\DocumentLibrary\Front;
 
+use Performant\DocumentLibrary\Access;
 use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Expiry;
 use Performant\DocumentLibrary\ExtraDetails;
@@ -188,11 +189,11 @@ class Query {
 				Expiry::meta_clause(),
 			),
 		);
-		if ( ! is_user_logged_in() ) {
-			$args['meta_query'][] = array(
-				'key'   => DocumentType::META_ACCESS,
-				'value' => 'public',
-			);
+
+		$user   = wp_get_current_user();
+		$access = Access::meta_clause( $user->exists() ? $user : null );
+		if ( $access ) {
+			$args['meta_query'][] = $access;
 		}
 		if ( 'date' === ( $request['sort'] ?? '' ) ) {
 			$args['meta_key'] = DocumentType::META_DATE; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key

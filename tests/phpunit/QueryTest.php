@@ -9,6 +9,7 @@ namespace Performant\DocumentLibrary\Tests;
 
 use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\ExtraDetails;
+use Performant\DocumentLibrary\Front\Library;
 use Performant\DocumentLibrary\Front\Query;
 use Performant\DocumentLibrary\Versions;
 use WP_UnitTestCase;
@@ -276,5 +277,44 @@ class QueryTest extends WP_UnitTestCase {
 			$this->assertStringNotContainsString( $name, $flat );
 		}
 		$this->assertStringNotContainsString( 'uploads', $flat );
+	}
+
+	public function test_chosen_roles_documents_list_only_for_those_roles() {
+		perfdocs_fixture_small();
+		$doc = perfdocs_fixture_document( 'Editors only sheet', 'publish', 'roles', '2026-02-01' );
+		add_post_meta( $doc, DocumentType::META_ROLE, 'editor' );
+		perfdocs_fixture_version( $doc, dirname( __DIR__ ) . '/fixtures/documents/files/AB-1234-datasheet.pdf', 'editors.pdf', '2026-02-01' );
+		$title = 'Editors only sheet';
+
+		$this->assertNotContains( $title, $this->titles( $this->list_for() ) );
+		$this->assertStringNotContainsString( $title, Library::render( Query::settings( array() ), Query::request( array() ) ) );
+
+		$subscriber = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		wp_set_current_user( $subscriber );
+		$this->assertNotContains( $title, $this->titles( $this->list_for() ) );
+		$this->assertSame( 9, $this->list_for()['total'] );
+		$this->assertStringNotContainsString( $title, Library::render( Query::settings( array() ), Query::request( array() ) ) );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertContains( $title, $this->titles( $this->list_for() ) );
+		$this->assertSame( 10, $this->list_for()['total'] );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertContains( $title, $this->titles( $this->list_for() ) );
+	}
+
+	public function test_chosen_roles_add_no_query() {
+		perfdocs_fixture_small();
+		$settings = Query::settings( array() );
+		$request  = Query::request( array() );
+		$count    = function ( string $role ) use ( $settings, $request ): int {
+			global $wpdb;
+			wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
+			Query::run( $settings, $request );
+			wp_cache_flush();
+			$before = $wpdb->num_queries;
+			Query::run( $settings, $request );
+			return $wpdb->num_queries - $before;
+		};
+		$this->assertSame( $count( 'subscriber' ), $count( 'editor' ) );
 	}
 }

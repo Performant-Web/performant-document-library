@@ -22,6 +22,10 @@ class DocumentType {
 
 	const META_ACCESS = '_perfdocs_access';
 
+	const META_ROLE = '_perfdocs_role';
+
+	const ACCESS_VALUES = array( 'public', 'members', 'roles' );
+
 	const META_DATE = '_perfdocs_date';
 
 	const META_EXPIRES = '_perfdocs_expires';
@@ -138,7 +142,18 @@ class DocumentType {
 				'type'              => 'string',
 				'single'            => true,
 				'show_in_rest'      => false,
-				'sanitize_callback' => static fn( $v ): string => 'public' === $v ? 'public' : 'members',
+				'sanitize_callback' => static fn( $v ): string => in_array( $v, self::ACCESS_VALUES, true ) ? $v : 'members',
+				'auth_callback'     => $auth,
+			)
+		);
+		register_post_meta(
+			self::POST_TYPE,
+			self::META_ROLE,
+			array(
+				'type'              => 'string',
+				'single'            => false,
+				'show_in_rest'      => false,
+				'sanitize_callback' => static fn( $v ): string => is_string( $v ) && 1 === preg_match( Access::SLUG, $v ) ? $v : '',
 				'auth_callback'     => $auth,
 			)
 		);
@@ -229,12 +244,13 @@ class DocumentType {
 	}
 
 	/**
-	 * Who may see the file: public only when stored as exactly `public`.
+	 * Who may see the file: `public` or `roles` only when stored exactly so; anything else is `members`, as v0.1 read it.
 	 *
 	 * @param int $id Document ID.
 	 */
 	public static function access( int $id ): string {
-		return 'public' === get_post_meta( $id, self::META_ACCESS, true ) ? 'public' : 'members';
+		$stored = get_post_meta( $id, self::META_ACCESS, true );
+		return in_array( $stored, array( 'public', 'roles' ), true ) ? (string) $stored : 'members';
 	}
 
 	/**

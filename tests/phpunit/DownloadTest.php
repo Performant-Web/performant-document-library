@@ -10,6 +10,7 @@ namespace Performant\DocumentLibrary\Tests;
 // phpcs:disable WordPress.WP.AlternativeFunctions -- the tests work on real files on purpose.
 
 use Performant\DocumentLibrary\Core\Events;
+use Performant\DocumentLibrary\Counter;
 use Performant\DocumentLibrary\Documents;
 use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Front\Answer;
@@ -184,6 +185,30 @@ class DownloadTest extends WP_UnitTestCase {
 		delete_post_meta( $doc, DocumentType::META_ACCESS );
 		$this->assertSame( 302, $this->ask( $doc )->status );
 		$this->assertSame( 200, $this->ask( $doc, 'subscriber' )->status );
+	}
+
+	public function test_chosen_roles_line_6b() {
+		$doc = $this->doc( 'publish', 'roles' );
+		add_post_meta( $doc, DocumentType::META_ROLE, 'editor' );
+		$this->add( $doc );
+		$out = $this->ask( $doc );
+		$this->assertSame( 302, $out->status );
+		$this->assertSame( wp_login_url( Download::link( $doc ) ), $out->location );
+		$sub = $this->ask( $doc, 'subscriber' );
+		$this->assertSame( 404, $sub->status );
+		$this->assert_no_store( $sub );
+		$editor = $this->user( 'editor' );
+		$ed     = Download::decide( array( 'perfdocs_doc' => (string) $doc ), 'GET', $editor, array() );
+		$this->assertSame( 200, $ed->status );
+		$this->assertSame( 'noindex', $ed->headers['X-Robots-Tag'] );
+		$admin = $this->ask( $doc, 'administrator' );
+		$this->assertSame( 200, $admin->status );
+		$this->assertTrue( $admin->is_manager );
+		$this->assertFalse( Counter::should_count( 'GET', $admin->is_manager, 'Mozilla/5.0', $doc, $admin->version_id ) );
+		remove_role( 'editor' );
+		$after = Download::decide( array( 'perfdocs_doc' => (string) $doc ), 'GET', get_user_by( 'id', $editor->ID ), array() );
+		populate_roles();
+		$this->assertSame( 404, $after->status );
 	}
 
 	public function test_public_has_no_noindex() {
