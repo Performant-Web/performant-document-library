@@ -74,6 +74,14 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 8, $this->get( array( 'cat' => '999999' ) )->get_data()['total'] );
 	}
 
+	public function test_details_is_a_known_column() {
+		perfdocs_fixture_small();
+		$this->assertSame( 200, $this->get( array( 'columns' => 'details' ) )->get_status() );
+		$response = $this->get( array( 'columns' => 'nope' ) );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'columns', $response->get_data()['data']['param'] );
+	}
+
 	public function test_bad_requests() {
 		perfdocs_fixture_small();
 		$cases = array(

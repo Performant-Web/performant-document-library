@@ -266,6 +266,8 @@ class DocumentsTest extends WP_UnitTestCase {
 				$this->fail( 'HTTP request made' );
 			}
 		);
+		// WordPress's own save has loaded the document's meta by now; the excerpt reads the details from it.
+		get_post_meta( $doc );
 		$before = $wpdb->num_queries;
 		$id     = Documents::add_version( $doc, $file, array( 'label' => 'B' ), 'copy' );
 		$this->assertIsInt( $id );

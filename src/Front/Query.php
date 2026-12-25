@@ -9,6 +9,7 @@ namespace Performant\DocumentLibrary\Front;
 
 use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Expiry;
+use Performant\DocumentLibrary\ExtraDetails;
 use Performant\DocumentLibrary\Versions;
 use WP_Post;
 use WP_Query;
@@ -19,7 +20,9 @@ use WP_Term;
  */
 class Query {
 
-	const COLUMNS = array( 'category', 'type', 'version', 'date', 'file' );
+	const COLUMNS = array( 'category', 'type', 'version', 'date', 'file', 'details' );
+
+	const DEFAULT_COLUMNS = array( 'category', 'type', 'version', 'date', 'file' );
 
 	const ORDERS = array( 'title', 'date' );
 
@@ -230,6 +233,7 @@ class Query {
 				'date'        => (string) ( $version['version_date'] ?? '' ),
 				'ext'         => (string) ( $version['ext'] ?? '' ),
 				'size'        => isset( $version['size'] ) ? (int) $version['size'] : 0,
+				'details'     => ExtraDetails::read( $post->ID ),
 				'link'        => add_query_arg( 'perfdocs_doc', $post->ID, home_url( '/' ) ),
 			);
 		}
@@ -302,7 +306,7 @@ class Query {
 	private static function columns( $value ): array {
 		$names   = array_map( 'trim', explode( ',', strtolower( self::text( $value ) ) ) );
 		$columns = array_values( array_unique( array_intersect( $names, self::COLUMNS ) ) );
-		return $columns ? $columns : self::COLUMNS;
+		return $columns ? $columns : self::DEFAULT_COLUMNS;
 	}
 
 	/**

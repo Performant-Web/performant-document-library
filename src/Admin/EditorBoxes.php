@@ -8,6 +8,7 @@
 namespace Performant\DocumentLibrary\Admin;
 
 use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\ExtraDetails;
 use Performant\DocumentLibrary\Status;
 use Performant\DocumentLibrary\Store;
 use Performant\DocumentLibrary\Versions;
@@ -65,9 +66,35 @@ class EditorBoxes {
 		echo '<p><strong>' . esc_html__( 'Who can download', 'performant-document-library' ) . '</strong></p>';
 		printf( '<p><label><input type="radio" name="perfdocs_access" value="public"%s> %s</label><br>', checked( 'public', $access, false ), esc_html__( 'Everyone', 'performant-document-library' ) );
 		printf( '<label><input type="radio" name="perfdocs_access" value="members"%s> %s</label></p>', checked( 'members', $access, false ), esc_html__( 'Logged-in users only', 'performant-document-library' ) );
+		self::extra_rows( (int) $post->ID );
 		if ( 'auto-draft' !== $post->post_status ) {
 			echo '<p><label for="perfdocs-link"><strong>' . esc_html__( 'Link to this document', 'performant-document-library' ) . '</strong></label></p>';
 			printf( '<p><input type="text" id="perfdocs-link" class="large-text" readonly value="%s"> <button type="button" class="button" data-perfdocs-copy="perfdocs-link">%s</button></p>', esc_attr( self::link( (int) $post->ID ) ), esc_html__( 'Copy', 'performant-document-library' ) );
+		}
+	}
+
+	/**
+	 * The "Extra details" rows: five of name and value.
+	 *
+	 * @param int $doc_id Document ID.
+	 */
+	private static function extra_rows( int $doc_id ): void {
+		$details = ExtraDetails::read( $doc_id );
+		echo '<p><strong>' . esc_html__( 'Extra details', 'performant-document-library' ) . '</strong></p>';
+		for ( $i = 0; $i < ExtraDetails::MAX_ROWS; $i++ ) {
+			$n = $i + 1;
+			printf(
+				'<p><input type="text" name="perfdocs_extra[%1$d][name]" maxlength="%2$d" value="%3$s" aria-label="%4$s"> <input type="text" name="perfdocs_extra[%1$d][value]" maxlength="%5$d" class="regular-text" value="%6$s" aria-label="%7$s"></p>',
+				(int) $i,
+				(int) ExtraDetails::NAME_MAX,
+				esc_attr( $details[ $i ]['name'] ?? '' ),
+				/* translators: %d: row number 1 to 5. */
+				esc_attr( sprintf( __( 'Detail %d name', 'performant-document-library' ), $n ) ),
+				(int) ExtraDetails::VALUE_MAX,
+				esc_attr( $details[ $i ]['value'] ?? '' ),
+				/* translators: %d: row number 1 to 5. */
+				esc_attr( sprintf( __( 'Detail %d value', 'performant-document-library' ), $n ) )
+			);
 		}
 	}
 

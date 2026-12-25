@@ -21,6 +21,9 @@ class LibraryTable {
 	 * @param array<string, string>            $labels  Labels.
 	 */
 	public static function render( array $rows, array $columns, bool $open, array $labels ): string {
+		if ( in_array( 'details', $columns, true ) && ! array_filter( array_column( $rows, 'details' ) ) ) {
+			$columns = array_values( array_diff( $columns, array( 'details' ) ) );
+		}
 		$html = '<table class="perfdocs-table"><thead><tr><th scope="col">' . esc_html( $labels['col_title'] ) . '</th>';
 		foreach ( $columns as $column ) {
 			$html .= '<th scope="col">' . esc_html( $labels[ 'col_' . $column ] ) . '</th>';
@@ -46,7 +49,8 @@ class LibraryTable {
 			. ( '' === $description ? '' : '<p>' . esc_html( $description ) . '</p>' ) . '</td>';
 		$cells       = '';
 		foreach ( $columns as $column ) {
-			$cells .= '<td data-label="' . esc_attr( $labels[ 'col_' . $column ] ) . '">' . esc_html( self::value( $row, $column ) ) . '</td>';
+			$cell   = 'details' === $column ? self::details( $row ) : esc_html( self::value( $row, $column ) );
+			$cells .= '<td data-label="' . esc_attr( $labels[ 'col_' . $column ] ) . '">' . $cell . '</td>';
 		}
 		$cells .= '<td data-label="' . esc_attr( $labels['download'] ) . '">' . self::link( $row, $open, $labels ) . '</td>';
 		return '<tr>' . $title . $cells . '</tr>';
@@ -71,6 +75,19 @@ class LibraryTable {
 			default:
 				return self::file( $row );
 		}
+	}
+
+	/**
+	 * The extra details, "name: value" each, joined by a line break; escaped.
+	 *
+	 * @param array<string, mixed> $row Row.
+	 */
+	private static function details( array $row ): string {
+		$lines = array();
+		foreach ( (array) ( $row['details'] ?? array() ) as $detail ) {
+			$lines[] = esc_html( $detail['name'] ) . ': ' . esc_html( $detail['value'] );
+		}
+		return implode( '<br>', $lines );
 	}
 
 	/**

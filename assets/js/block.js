@@ -3,13 +3,14 @@
 	const el = wp.element.createElement;
 	const __ = wp.i18n.__;
 	const components = wp.components;
-	const ORDER = [ 'category', 'type', 'version', 'date', 'file' ];
+	const ORDER = [ 'category', 'type', 'version', 'date', 'file', 'details' ];
 	const COLUMNS = {
 		category: __( 'Categories', 'performant-document-library' ),
 		type: __( 'Type', 'performant-document-library' ),
 		version: __( 'Version', 'performant-document-library' ),
 		date: __( 'Date', 'performant-document-library' ),
 		file: __( 'File', 'performant-document-library' ),
+		details: __( 'Extra details', 'performant-document-library' ),
 	};
 	const SORTS = [
 		{ label: __( 'Title', 'performant-document-library' ), value: 'title' },

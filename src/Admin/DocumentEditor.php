@@ -8,6 +8,7 @@
 namespace Performant\DocumentLibrary\Admin;
 
 use Performant\DocumentLibrary\Documents;
+use Performant\DocumentLibrary\ExtraDetails;
 use Performant\DocumentLibrary\Front\LibraryTable;
 use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Upload;
@@ -224,6 +225,7 @@ class DocumentEditor {
 		if ( in_array( $access, array( 'public', 'members' ), true ) ) {
 			update_post_meta( $post_id, DocumentType::META_ACCESS, $access );
 		}
+		$this->save_extra( $post_id );
 		$version = absint( $_POST['perfdocs_current_id'] ?? 0 );
 		$row     = $version ? Versions::get( $version ) : null;
 		if ( ! $row || is_wp_error( $row ) || (int) ( (array) $row )['doc_id'] !== $post_id || 'removed' === ( (array) $row )['state'] ) {
@@ -231,6 +233,19 @@ class DocumentEditor {
 		}
 		Versions::update_meta( $version, $this->text( 'perfdocs_current_label', 40 ), $this->text( 'perfdocs_current_date', 10 ), $this->text( 'perfdocs_current_note', 200 ) );
 		Documents::sync_post( $post_id );
+	}
+
+	/**
+	 * Store the posted extra details: the first five rows, cleaned by ExtraDetails.
+	 *
+	 * @param int $post_id Document ID.
+	 */
+	private function save_extra( int $post_id ): void {
+		if ( ! isset( $_POST['perfdocs_extra'] ) || ! is_array( $_POST['perfdocs_extra'] ) ) {
+			return;
+		}
+		$rows = array_slice( array_values( wp_unslash( $_POST['perfdocs_extra'] ) ), 0, ExtraDetails::MAX_ROWS ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- ExtraDetails::clean() strips and cuts.
+		ExtraDetails::write( $post_id, $rows );
 	}
 
 	/**
