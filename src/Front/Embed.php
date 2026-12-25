@@ -8,6 +8,7 @@
 namespace Performant\DocumentLibrary\Front;
 
 use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\Expiry;
 use Performant\DocumentLibrary\Versions;
 
 /**
@@ -178,6 +179,9 @@ class Embed {
 		$post = get_post( (int) $id );
 		if ( ! $post || DocumentType::POST_TYPE !== $post->post_type || ! DocumentType::is_published( $post )
 			|| ( 'public' !== DocumentType::access( $post->ID ) && ! is_user_logged_in() ) ) {
+			return '';
+		}
+		if ( Expiry::is_expired( $post->ID ) && ! current_user_can( DocumentType::capability() ) ) {
 			return '';
 		}
 		$version = Versions::current( $post->ID );

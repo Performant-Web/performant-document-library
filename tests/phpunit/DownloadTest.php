@@ -128,6 +128,23 @@ class DownloadTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_expired_document_is_404_but_kept_and_the_last_day_is_included() {
+		$doc = $this->doc();
+		$this->add( $doc );
+		$name = (string) ( (array) Versions::current( $doc ) )['stored_name'];
+		update_post_meta( $doc, DocumentType::META_EXPIRES, wp_date( 'Y-m-d', strtotime( '-1 day' ) ) );
+		$this->assertSame( 404, $this->ask( $doc )->status );
+		$this->assertSame( 404, $this->ask( $doc, 'subscriber' )->status );
+		$this->assertSame( 200, $this->ask( $doc, 'administrator' )->status );
+		$this->assertSame( 'publish', get_post_status( $doc ) );
+		$this->assertTrue( Store::readable( $name ) );
+		update_post_meta( $doc, DocumentType::META_EXPIRES, wp_date( 'Y-m-d' ) );
+		$this->assertSame( 200, $this->ask( $doc )->status );
+		update_post_meta( $doc, DocumentType::META_EXPIRES, wp_date( 'Y-m-d', strtotime( '-1 day' ) ) );
+		delete_post_meta( $doc, DocumentType::META_EXPIRES );
+		$this->assertSame( 200, $this->ask( $doc )->status );
+	}
+
 	public function test_draft_without_a_version_is_404_for_a_manager() {
 		$this->assertSame( 404, $this->ask( $this->doc( 'draft' ), 'administrator' )->status );
 	}
