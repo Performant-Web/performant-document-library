@@ -11,6 +11,7 @@ use Performant\DocumentLibrary\Access;
 use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Expiry;
 use Performant\DocumentLibrary\ExtraDetails;
+use Performant\DocumentLibrary\Store;
 use Performant\DocumentLibrary\Versions;
 use WP_Post;
 use WP_Query;
@@ -36,6 +37,13 @@ class Query {
 	const SEARCH_MAX = 100;
 
 	/**
+	 * Rows one() read in this request, by "id:user".
+	 *
+	 * @var array<string, array<string, mixed>|null>
+	 */
+	private static array $one = array();
+
+	/**
 	 * The block or shortcode settings (F5), cleaned.
 	 *
 	 * A `categories` or `types` value whose entries are all unknown becomes array( 0 ): it matches nothing,
@@ -59,6 +67,7 @@ class Query {
 			'filters'         => self::flag( $raw['filters'] ?? null, true ),
 			'open_in_browser' => self::flag( $raw['open_in_browser'] ?? null, false ),
 			'per_page_choice' => self::flag( $raw['per_page_choice'] ?? null, false ),
+			'detail'          => self::flag( $raw['detail'] ?? null, false ),
 		);
 	}
 
@@ -82,6 +91,7 @@ class Query {
 			'sort' => in_array( $sort, self::ORDERS, true ) ? $sort : (string) ( $settings['orderby'] ?? 'title' ),
 			'page' => max( 1, $page ),
 			'per'  => $ok ? $per : $base,
+			'doc'  => self::whole( $get['dl_doc'] ?? '' ),
 		);
 	}
 
@@ -254,17 +264,9 @@ class Query {
 			'update_post_meta_cache' => true,
 			'tax_query'              => self::tax_query( $settings, $request ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
 			'orderby'                => array( 'title' => 'ASC' ),
-			'meta_query'             => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-				'relation' => 'AND',
-				Expiry::meta_clause(),
-			),
+			'meta_query'             => self::meta_query(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 		);
 
-		$user   = wp_get_current_user();
-		$access = Access::meta_clause( $user->exists() ? $user : null );
-		if ( $access ) {
-			$args['meta_query'][] = $access;
-		}
 		if ( 'date' === ( $request['sort'] ?? '' ) ) {
 			$args['meta_key'] = DocumentType::META_DATE; // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
 			$args['orderby']  = array(
@@ -276,6 +278,64 @@ class Query {
 			$args['s'] = (string) $request['s'];
 		}
 		return $args;
+	}
+
+	/**
+	 * The meta_query that says what is listed for this visitor: not expired, and allowed.
+	 *
+	 * @return array<int|string, mixed>
+	 */
+	private static function meta_query(): array {
+		$query  = array(
+			'relation' => 'AND',
+			Expiry::meta_clause(),
+		);
+		$user   = wp_get_current_user();
+		$access = Access::meta_clause( $user->exists() ? $user : null );
+		if ( $access ) {
+			$query[] = $access;
+		}
+		return $query;
+	}
+
+	/**
+	 * One document as a list row, if the list would show it to this visitor (F10); null otherwise.
+	 *
+	 * The block's own categories and types do not narrow it: access is decided per document.
+	 *
+	 * @param int $id Document ID.
+	 * @return array<string, mixed>|null
+	 */
+	public static function one( int $id ): ?array {
+		$user = wp_get_current_user();
+		$key  = $id . ':' . $user->ID;
+		if ( array_key_exists( $key, self::$one ) ) {
+			return self::$one[ $key ];
+		}
+		$query = new WP_Query(
+			array(
+				'p'                   => $id,
+				'post_type'           => DocumentType::POST_TYPE,
+				'post_status'         => 'publish',
+				'posts_per_page'      => 1,
+				'no_found_rows'       => true,
+				'ignore_sticky_posts' => true,
+				'meta_query'          => self::meta_query(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+			)
+		);
+		$posts = array_filter( (array) $query->posts, static fn( $post ): bool => $post instanceof WP_Post );
+		$rows  = $posts ? self::rows( $posts, true ) : array();
+		$row   = $rows && $rows[0]['has_version'] ? $rows[0] : null;
+
+		self::$one[ $key ] = $row;
+		return $row;
+	}
+
+	/**
+	 * Forget the rows one() kept for this request (a document or the visitor changed).
+	 */
+	public static function forget(): void {
+		self::$one = array();
 	}
 
 	/**
@@ -318,10 +378,11 @@ class Query {
 	/**
 	 * One row per post, with the current version's fields; no path and no stored name (Must never 1).
 	 *
-	 * @param WP_Post[] $posts The page's posts.
+	 * @param WP_Post[] $posts    The page's posts.
+	 * @param bool      $single   One document's view: also say whether it has a version and a readable file.
 	 * @return array<int, array<string, mixed>>
 	 */
-	private static function rows( array $posts ): array {
+	private static function rows( array $posts, bool $single = false ): array {
 		$ids     = array_map( static fn( WP_Post $post ): int => $post->ID, $posts );
 		$current = Versions::current_for( $ids );
 		// A failed read still lists the documents; the stable link does its own checks (provisional, #30).
@@ -329,7 +390,7 @@ class Query {
 		$rows    = array();
 		foreach ( $posts as $post ) {
 			$version = isset( $current[ $post->ID ] ) ? (array) $current[ $post->ID ] : array();
-			$rows[]  = array(
+			$row     = array(
 				'id'          => $post->ID,
 				'title'       => $post->post_title,
 				'description' => $post->post_content,
@@ -342,6 +403,11 @@ class Query {
 				'details'     => ExtraDetails::read( $post->ID ),
 				'link'        => add_query_arg( 'perfdocs_doc', $post->ID, home_url( '/' ) ),
 			);
+			if ( $single ) {
+				$row['has_version'] = (bool) $version;
+				$row['readable']    = (bool) $version && Store::readable( (string) ( $version['stored_name'] ?? '' ) );
+			}
+			$rows[] = $row;
 		}
 		return $rows;
 	}

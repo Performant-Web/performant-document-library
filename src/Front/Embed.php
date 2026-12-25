@@ -124,6 +124,10 @@ class Embed {
 				'type'    => 'boolean',
 				'default' => false,
 			),
+			'detail'          => array(
+				'type'    => 'boolean',
+				'default' => false,
+			),
 		);
 	}
 
@@ -156,6 +160,12 @@ class Embed {
 	 */
 	private static function library( array $raw ): string {
 		wp_enqueue_style( Library::style_handle() );
+		$settings = Query::settings( $raw );
+		// phpcs:ignore WordPress.Security.NonceVerification -- a public, read-only listing.
+		$request = Query::request( wp_unslash( $_GET ), $settings );
+		if ( Detail::shows( $settings, $request ) ) {
+			return Library::render( $settings, $request ); // One server render, no script (F10).
+		}
 		if ( ! wp_script_is( self::SCRIPT, 'registered' ) ) {
 			wp_register_script(
 				self::SCRIPT,
@@ -169,10 +179,7 @@ class Embed {
 			);
 		}
 		wp_enqueue_script( self::SCRIPT );
-		$settings = Query::settings( $raw );
-		// phpcs:ignore WordPress.Security.NonceVerification -- a public, read-only listing.
-		$get = wp_unslash( $_GET );
-		return Library::render( $settings, Query::request( $get, $settings ) );
+		return Library::render( $settings, $request );
 	}
 
 	/**

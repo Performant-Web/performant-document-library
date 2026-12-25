@@ -27,6 +27,9 @@ class Library {
 	 * @param array<string, mixed> $request  Query::request() output.
 	 */
 	public static function render( array $settings, array $request ): string {
+		if ( Detail::shows( $settings, $request ) ) {
+			return '<div class="perfdocs-library">' . Detail::render( $settings, $request ) . '</div>';
+		}
 		$labels = self::labels();
 		$result = Query::run( $settings, $request );
 		$view   = self::folder_view( $settings, $request, $labels );
@@ -46,6 +49,9 @@ class Library {
 	 * @param array<string, mixed> $request  Query::request() output.
 	 */
 	public static function results( array $settings, array $request ): string {
+		if ( Detail::shows( $settings, $request ) ) {
+			return Detail::render( $settings, $request );
+		}
 		return self::results_html( $settings, $request, Query::run( $settings, $request ) );
 	}
 
@@ -57,6 +63,9 @@ class Library {
 	 * @param array<string, mixed> $result   Query::run() output.
 	 */
 	public static function results_html( array $settings, array $request, array $result ): string {
+		if ( Detail::shows( $settings, $request ) ) {
+			return Detail::render( $settings, $request );
+		}
 		$labels = self::labels();
 		$view   = self::folder_view( $settings, $request, $labels );
 		if ( self::is_empty( $result, $request, $view ) ) {
@@ -84,6 +93,14 @@ class Library {
 				'per_page_choice' => $settings['per_page_choice'] ? 1 : 0,
 			)
 		);
+		if ( $settings['detail'] ) {
+			// The page's own address, so the title links in the REST answer point at the page and not at the route.
+			$extra = array(
+				'detail' => 1,
+				'from'   => self::base_url( true ),
+			);
+			$json  = wp_json_encode( (array) json_decode( (string) $json, true ) + $extra );
+		}
 		$data = ' data-rest="' . esc_url( Rest::url() ) . '" data-settings="' . esc_attr( (string) $json ) . '"';
 		return is_user_logged_in() ? $data . ' data-nonce="' . esc_attr( wp_create_nonce( 'wp_rest' ) ) . '"' : $data;
 	}
@@ -144,6 +161,9 @@ class Library {
 			'col_version'    => __( 'Version', 'performant-document-library' ),
 			'col_date'       => __( 'Date', 'performant-document-library' ),
 			'col_file'       => __( 'File', 'performant-document-library' ),
+			'not_available'  => __( 'This document is not available.', 'performant-document-library' ),
+			'back'           => __( 'Back to the list', 'performant-document-library' ),
+			'preview'        => __( 'Preview', 'performant-document-library' ),
 			'col_details'    => __( 'Details', 'performant-document-library' ),
 		);
 		$filtered = apply_filters( 'perfdocs_labels', $defaults );
@@ -205,7 +225,7 @@ class Library {
 		$text  = 1 === $result['total'] ? $labels['showing_one'] : $labels['showing'];
 		$count = sprintf( $text, number_format_i18n( $first ), number_format_i18n( $first + count( $result['rows'] ) - 1 ), number_format_i18n( $result['total'] ) );
 		return $head . '<p class="perfdocs-count">' . esc_html( $count ) . '</p>'
-			. self::listing( $settings, $result['rows'], $labels )
+			. self::listing( $settings, $request, $result['rows'], $labels )
 			. self::pager( $settings, $request, $result, $labels );
 	}
 
@@ -213,11 +233,17 @@ class Library {
 	 * The rows as cards for the grid layout, else as the table (folders lists its documents as the table).
 	 *
 	 * @param array<string, mixed>             $settings Settings.
+	 * @param array<string, mixed>             $request  Request.
 	 * @param array<int, array<string, mixed>> $rows     Query::run() rows.
 	 * @param array<string, string>            $labels   Labels.
 	 */
-	private static function listing( array $settings, array $rows, array $labels ): string {
+	private static function listing( array $settings, array $request, array $rows, array $labels ): string {
 		$open = (bool) $settings['open_in_browser'];
+		if ( $settings['detail'] ) {
+			foreach ( $rows as $key => $row ) {
+				$rows[ $key ]['detail_url'] = self::page_url( $settings, $request, (int) ( $request['page'] ?? 1 ), (int) $row['id'] );
+			}
+		}
 		if ( 'grid' === $settings['layout'] ) {
 			return LibraryCards::render( $rows, (array) $settings['card'], $open, (int) $settings['grid_columns'], $labels );
 		}
@@ -283,8 +309,9 @@ class Library {
 	 * @param array<string, mixed> $settings Settings.
 	 * @param array<string, mixed> $request  Request.
 	 * @param int                  $page     Page number.
+	 * @param int                  $doc      A document to open (F10); 0 for the list.
 	 */
-	private static function page_url( array $settings, array $request, int $page ): string {
+	public static function page_url( array $settings, array $request, int $page, int $doc = 0 ): string {
 		$args = array(
 			'dl_s'    => $request['s'],
 			'dl_cat'  => $request['cat'] ? $request['cat'] : null,
@@ -292,8 +319,11 @@ class Library {
 			'dl_sort' => $request['sort'],
 			'dl_page' => $page > 1 ? $page : null,
 			'dl_per'  => (int) $request['per'] !== (int) $settings['per_page'] ? $request['per'] : null,
+			'dl_doc'  => $doc > 0 ? $doc : null,
 		);
-		return add_query_arg( array_filter( $args, static fn( $value ): bool => null !== $value && '' !== $value ), self::base_url( true ) );
+		// A REST answer is built for the page the visitor is on, which the route was told (`base`).
+		$base = ! empty( $request['base'] ) ? (string) $request['base'] : self::base_url( true );
+		return add_query_arg( array_filter( $args, static fn( $value ): bool => null !== $value && '' !== $value ), $base );
 	}
 
 	/**
@@ -304,7 +334,7 @@ class Library {
 	private static function base_url( bool $keep_query = false ): string {
 		$uri    = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( (string) $_SERVER['REQUEST_URI'] ) ) : '/';
 		$origin = (string) preg_replace( '#^(https?://[^/]+).*#', '$1', home_url() );
-		$url    = remove_query_arg( array( 'dl_s', 'dl_cat', 'dl_type', 'dl_sort', 'dl_page', 'dl_per' ), $origin . ( '' === $uri ? '/' : $uri ) );
+		$url    = remove_query_arg( array( 'dl_s', 'dl_cat', 'dl_type', 'dl_sort', 'dl_page', 'dl_per', 'dl_doc' ), $origin . ( '' === $uri ? '/' : $uri ) );
 		return $keep_query ? $url : (string) strtok( $url, '?' );
 	}
 

@@ -45,7 +45,7 @@ class LibraryTable {
 	 */
 	private static function row( array $row, array $columns, bool $open, array $labels ): string {
 		$description = self::description( $row );
-		$title       = '<td data-label="' . esc_attr( $labels['col_title'] ) . '">' . esc_html( (string) $row['title'] )
+		$title       = '<td data-label="' . esc_attr( $labels['col_title'] ) . '">' . self::title( $row )
 			. ( '' === $description ? '' : '<p>' . esc_html( $description ) . '</p>' ) . '</td>';
 		$cells       = '';
 		foreach ( $columns as $column ) {
@@ -54,6 +54,16 @@ class LibraryTable {
 		}
 		$cells .= '<td data-label="' . esc_attr( $labels['download'] ) . '">' . self::link( $row, $open, $labels ) . '</td>';
 		return '<tr>' . $title . $cells . '</tr>';
+	}
+
+	/**
+	 * The title, a link to the document's own view when the library has one (F10).
+	 *
+	 * @param array<string, mixed> $row Row.
+	 */
+	public static function title( array $row ): string {
+		$title = esc_html( (string) $row['title'] );
+		return empty( $row['detail_url'] ) ? $title : '<a href="' . esc_url( (string) $row['detail_url'] ) . '">' . $title . '</a>';
 	}
 
 	/**

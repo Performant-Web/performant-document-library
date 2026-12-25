@@ -41,7 +41,7 @@ class LibraryCards {
 	 * @param array<string, string> $labels Labels.
 	 */
 	private static function card( array $row, array $card, bool $open, array $labels ): string {
-		$html = '<li class="perfdocs-card"><p class="perfdocs-card__title">' . esc_html( (string) $row['title'] ) . '</p>';
+		$html = '<li class="perfdocs-card"><p class="perfdocs-card__title">' . LibraryTable::title( $row ) . '</p>';
 		foreach ( $card as $item ) {
 			$text = self::item( $row, $item, $labels );
 			if ( '' !== $text ) {
