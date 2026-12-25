@@ -97,6 +97,24 @@ class EmbedTest extends WP_UnitTestCase {
 		$this->assertNotSame( '', do_shortcode( '[performant_document id="' . $ids['members_doc'] . '"]' ) );
 	}
 
+	public function test_expired_document_link_is_hidden_except_for_administrators() {
+		perfdocs_fixture_small();
+		$doc = perfdocs_fixture_document( 'Expiring sheet', 'publish', 'public', '2026-02-01' );
+		perfdocs_fixture_version( $doc, dirname( __DIR__ ) . '/fixtures/documents/files/AB-1234-datasheet.pdf', 'expiring.pdf', '2026-02-01' );
+		update_post_meta( $doc, DocumentType::META_EXPIRES, wp_date( 'Y-m-d', strtotime( '-1 day' ) ) );
+		$code = '[performant_document id="' . $doc . '"]';
+
+		$this->assertSame( '', do_shortcode( $code ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertSame( '', do_shortcode( $code ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( 1, substr_count( do_shortcode( $code ), '<a href=' ) );
+
+		update_post_meta( $doc, DocumentType::META_EXPIRES, wp_date( 'Y-m-d' ) );
+		wp_set_current_user( 0 );
+		$this->assertSame( 1, substr_count( do_shortcode( $code ), '<a href=' ) );
+	}
+
 	public function test_style_only_when_rendered() {
 		perfdocs_fixture_small();
 		$this->assertFalse( wp_style_is( 'perfdocs-library', 'registered' ) );
