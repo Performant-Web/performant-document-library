@@ -18,3 +18,20 @@
 .perfdocs-library .perfdocs-form,.perfdocs-library .perfdocs-field{display:block}
 .perfdocs-library .perfdocs-field{margin-bottom:.5em}
 }
+.perfdocs-library .perfdocs-cards{display:grid;gap:1em;list-style:none;padding:0;margin:0}
+.perfdocs-library .perfdocs-cols-1{grid-template-columns:repeat(1,minmax(0,1fr))}
+.perfdocs-library .perfdocs-cols-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.perfdocs-library .perfdocs-cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.perfdocs-library .perfdocs-cols-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.perfdocs-library .perfdocs-cols-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.perfdocs-library .perfdocs-cols-6{grid-template-columns:repeat(6,minmax(0,1fr))}
+.perfdocs-library .perfdocs-card{padding:.75em;border:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+.perfdocs-library .perfdocs-card p{margin:.25em 0 0;overflow-wrap:anywhere}
+.perfdocs-library .perfdocs-card__title{font-weight:600}
+@media (max-width:781px){
+.perfdocs-library .perfdocs-cols-3,.perfdocs-library .perfdocs-cols-4,.perfdocs-library .perfdocs-cols-5,.perfdocs-library .perfdocs-cols-6{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:479px){
+.perfdocs-library .perfdocs-cards[class]{grid-template-columns:minmax(0,1fr)}
+.perfdocs-library .perfdocs-cards.perfdocs-cols-2,.perfdocs-library .perfdocs-cards.perfdocs-cols-3,.perfdocs-library .perfdocs-cards.perfdocs-cols-4,.perfdocs-library .perfdocs-cards.perfdocs-cols-5,.perfdocs-library .perfdocs-cards.perfdocs-cols-6{grid-template-columns:minmax(0,1fr)}
+}

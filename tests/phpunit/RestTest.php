@@ -101,6 +101,27 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 400, $this->get( array( 'categories' => 'pumps' ) )->get_status() );
 	}
 
+	public function test_grid_layout_and_its_bad_values() {
+		perfdocs_fixture_small();
+		$response = $this->get(
+			array(
+				'layout'       => 'grid',
+				'grid_columns' => '2',
+			)
+		);
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 8, substr_count( $response->get_data()['html'], '<li class="perfdocs-card">' ) );
+		foreach ( array(
+			'layout'       => 'nope',
+			'card'         => 'nope',
+			'grid_columns' => 'two',
+		) as $name => $value ) {
+			$response = $this->get( array( $name => $value ) );
+			$this->assertSame( 400, $response->get_status(), $name );
+			$this->assertSame( $name, $response->get_data()['data']['param'] );
+		}
+	}
+
 	public function test_per_choice() {
 		perfdocs_fixture_large( 60 );
 		foreach ( array( '500', 'abc' ) as $value ) {

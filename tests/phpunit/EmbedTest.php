@@ -52,6 +52,18 @@ class EmbedTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '>Type<', $html );
 	}
 
+	public function test_layout_settings_pass_through() {
+		perfdocs_fixture_small();
+		$short = do_shortcode( '[performant_document_library layout="grid" grid_columns="2" card="file,date"]' );
+		$block = do_blocks( '<!-- wp:performant/document-library {"layout":"grid","grid_columns":2,"card":"file,date"} /-->' );
+		foreach ( array( $short, $block ) as $html ) {
+			$this->assertStringContainsString( 'perfdocs-cols-2', $html );
+			$this->assertSame( 8, substr_count( $html, '<li class="perfdocs-card">' ) );
+			$this->assertStringContainsString( 'perfdocs-card__file', $html );
+			$this->assertStringNotContainsString( 'perfdocs-card__description', $html );
+		}
+	}
+
 	public function test_per_page_choice_passes_through() {
 		perfdocs_fixture_small();
 		$this->assertStringContainsString( 'name="dl_per"', do_shortcode( '[performant_document_library per_page_choice="1"]' ) );

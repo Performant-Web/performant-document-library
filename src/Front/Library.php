@@ -75,6 +75,9 @@ class Library {
 				'types'           => implode( ',', (array) $settings['types'] ),
 				'columns'         => implode( ',', (array) $settings['columns'] ),
 				'per_page'        => (int) $settings['per_page'],
+				'layout'          => (string) $settings['layout'],
+				'grid_columns'    => (int) $settings['grid_columns'],
+				'card'            => implode( ',', (array) $settings['card'] ),
 				'open_in_browser' => $settings['open_in_browser'] ? 1 : 0,
 				'per_page_choice' => $settings['per_page_choice'] ? 1 : 0,
 			)
@@ -180,8 +183,23 @@ class Library {
 		$text  = 1 === $result['total'] ? $labels['showing_one'] : $labels['showing'];
 		$count = sprintf( $text, number_format_i18n( $first ), number_format_i18n( $first + count( $result['rows'] ) - 1 ), number_format_i18n( $result['total'] ) );
 		return '<p class="perfdocs-count">' . esc_html( $count ) . '</p>'
-			. LibraryTable::render( $result['rows'], (array) $settings['columns'], (bool) $settings['open_in_browser'], $labels )
+			. self::listing( $settings, $result['rows'], $labels )
 			. self::pager( $settings, $request, $result, $labels );
+	}
+
+	/**
+	 * The rows as cards for the grid layout, else as the table (folders falls back to the table for now).
+	 *
+	 * @param array<string, mixed>             $settings Settings.
+	 * @param array<int, array<string, mixed>> $rows     Query::run() rows.
+	 * @param array<string, string>            $labels   Labels.
+	 */
+	private static function listing( array $settings, array $rows, array $labels ): string {
+		$open = (bool) $settings['open_in_browser'];
+		if ( 'grid' === $settings['layout'] ) {
+			return LibraryCards::render( $rows, (array) $settings['card'], $open, (int) $settings['grid_columns'], $labels );
+		}
+		return LibraryTable::render( $rows, (array) $settings['columns'], $open, $labels );
 	}
 
 	/**
