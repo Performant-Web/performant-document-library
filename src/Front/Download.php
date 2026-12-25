@@ -10,6 +10,7 @@ namespace Performant\DocumentLibrary\Front;
 use Performant\DocumentLibrary\Core\Events;
 use Performant\DocumentLibrary\Counter;
 use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\Expiry;
 use Performant\DocumentLibrary\Status;
 use Performant\DocumentLibrary\Store;
 use Performant\DocumentLibrary\Upload;
@@ -69,6 +70,9 @@ class Download {
 			return new Answer( 404 );
 		}
 		$doc_id = (int) $post->ID;
+		if ( ! $manager && Expiry::is_expired( $doc_id ) ) {
+			return new Answer( 404 ); // Line 3b: past its end date.
+		}
 		$access = DocumentType::access( $doc_id );
 		if ( 'public' !== $access && null === $user ) {
 			$login           = new Answer( 302 );

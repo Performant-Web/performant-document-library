@@ -84,6 +84,20 @@ class QueryTest extends WP_UnitTestCase {
 		$this->assertSame( 9, $this->list_for()['total'] );
 	}
 
+	public function test_expired_documents_are_left_out_for_everyone() {
+		perfdocs_fixture_small();
+		$before = $this->list_for();
+		$id     = (int) $before['rows'][0]['id'];
+		$title  = $before['rows'][0]['title'];
+		update_post_meta( $id, DocumentType::META_EXPIRES, wp_date( 'Y-m-d', strtotime( '-1 day' ) ) );
+		$this->assertNotContains( $title, $this->titles( $this->list_for() ) );
+		$this->assertSame( $before['total'] - 1, $this->list_for()['total'] );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertNotContains( $title, $this->titles( $this->list_for() ) );
+		update_post_meta( $id, DocumentType::META_EXPIRES, wp_date( 'Y-m-d', strtotime( '+1 day' ) ) );
+		$this->assertContains( $title, $this->titles( $this->list_for() ) );
+	}
+
 	public function test_category_and_type_choices() {
 		perfdocs_fixture_small();
 		$pumps  = $this->term_id( 'Pumps', DocumentType::CATEGORY );

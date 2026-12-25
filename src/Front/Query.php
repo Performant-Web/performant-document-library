@@ -8,6 +8,7 @@
 namespace Performant\DocumentLibrary\Front;
 
 use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\Expiry;
 use Performant\DocumentLibrary\Versions;
 use WP_Post;
 use WP_Query;
@@ -153,13 +154,15 @@ class Query {
 			'update_post_meta_cache' => true,
 			'tax_query'              => self::tax_query( $settings, $request ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
 			'orderby'                => array( 'title' => 'ASC' ),
+			'meta_query'             => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+				'relation' => 'AND',
+				Expiry::meta_clause(),
+			),
 		);
 		if ( ! is_user_logged_in() ) {
-			$args['meta_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
-				array(
-					'key'   => DocumentType::META_ACCESS,
-					'value' => 'public',
-				),
+			$args['meta_query'][] = array(
+				'key'   => DocumentType::META_ACCESS,
+				'value' => 'public',
 			);
 		}
 		if ( 'date' === ( $request['sort'] ?? '' ) ) {
