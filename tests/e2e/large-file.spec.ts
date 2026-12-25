@@ -57,4 +57,30 @@ test.describe( 'A 128 MB file under a 64 MB memory limit', () => {
 			await visitor.dispose();
 		}
 	} );
+
+	test( 'a Range from byte 100,000,000 arrives as a 206 with the right bytes', async ( { baseURL } ) => {
+		test.setTimeout( 300_000 );
+		const start = 100_000_000;
+		const visitor = await playwrightRequest.newContext( { baseURL, storageState: { cookies: [], origins: [] } } );
+		try {
+			const path = `/?perfdocs_doc=${ docId }&range=1`;
+			const response = await visitor.get( path, { maxRedirects: 0, headers: { 'X-Perfdocs-Perf': '1', Range: `bytes=${ start }-` } } );
+			expect( response.status() ).toBe( 206 );
+			expect( response.headers()[ 'content-range' ] ).toBe( `bytes ${ start }-${ SIZE - 1 }/${ SIZE }` );
+			const body = await response.body();
+			expect( body.length ).toBe( SIZE - start );
+			// Byte i (i >= 9) is "0123456789abcdef"[ i mod 16 ]; the offset is a multiple of 16.
+			const hash = createHash( 'sha256' );
+			const block = Buffer.from( '0123456789abcdef'.repeat( 4096 ) );
+			for ( let left = SIZE - start; left > 0; left -= block.length ) {
+				hash.update( left >= block.length ? block : block.subarray( 0, left ) );
+			}
+			expect( createHash( 'sha256' ).update( body ).digest( 'hex' ) ).toBe( hash.digest( 'hex' ) );
+			const sample = perfSamples()[ path ] ?? [];
+			expect( sample.length, 'one perf sample for the range download' ).toBe( 1 );
+			expect( sample[ 0 ].memory ).toBeLessThan( LIMIT );
+		} finally {
+			await visitor.dispose();
+		}
+	} );
 } );

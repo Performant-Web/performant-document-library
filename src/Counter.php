@@ -36,6 +36,17 @@ class Counter {
 	}
 
 	/**
+	 * Whether a range request is the start of a download: no range, or one that starts at byte 0 (F12).
+	 *
+	 * @param array<int,int>|null $range [start, end], or null for the whole file.
+	 * @param int                 $size  The file's size.
+	 */
+	public static function range_counts( ?array $range, int $size ): bool {
+		unset( $size ); // Part of the rule's signature; a suffix reaching byte 0 is already [0, end].
+		return null === $range || ( isset( $range[0] ) && 0 === $range[0] );
+	}
+
+	/**
 	 * Count one download: one UPDATE, then the action.
 	 *
 	 * @param int $doc_id     Document ID.
