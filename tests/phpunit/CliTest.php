@@ -423,4 +423,32 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertCount( 1, $this->requests );
 		remove_all_filters( 'pre_http_request' );
 	}
+
+	public function test_add_with_roles_needs_real_roles() {
+		$file = $this->dir . '/a.pdf';
+		$none = array( 'access' => 'roles' );
+		$nope = array(
+			'access' => 'roles',
+			'role'   => 'nope',
+		);
+		$both = array(
+			'access' => 'public',
+			'role'   => 'editor',
+		);
+		$ok   = array(
+			'access' => 'roles',
+			'role'   => 'editor',
+		);
+		$this->assertSame( 2, $this->cli->run_add( array( $file ), $none )['code'] );
+		$this->assertSame( 2, $this->cli->run_add( array( $file ), $nope )['code'] );
+		$this->assertSame( 2, $this->cli->run_add( array( $file ), $both )['code'] );
+		$this->assertSame( 0, $this->count_docs() );
+		$result = $this->cli->run_add( array( $file ), $ok );
+		$this->assertSame( 0, $result['code'], implode( '|', $result['lines'] ) );
+		$this->cli->run_add( array( $this->dir . '/b.pdf' ), array() );
+		$items = $this->cli->run_list( array(), array( 'access' => 'roles' ) )['items'];
+		$this->assertCount( 1, $items );
+		$this->assertSame( 'roles', $items[0]['access'] );
+		$this->assertSame( array( 'editor' ), get_post_meta( $items[0]['id'], DocumentType::META_ROLE, false ) );
+	}
 }

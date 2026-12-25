@@ -74,13 +74,14 @@ class Documents {
 	 *
 	 * @param array<string, mixed> $checked What Upload::check_*() returned.
 	 * @param array<string, int[]> $terms   Term IDs by taxonomy; only terms that exist are set.
-	 * @param string               $access  'members', or anything else for public.
+	 * @param string               $access  'members', 'roles', or anything else for public.
 	 * @param bool                 $publish Whether to publish it.
 	 * @param string               $mode    'upload' or 'copy'.
 	 * @param string               $title   The title; empty for one made from the file name.
+	 * @param string[]             $roles   Role slugs, used when $access is 'roles'.
 	 * @return int|WP_Error The document ID.
 	 */
-	public static function create_from_file( array $checked, array $terms, string $access, bool $publish, string $mode, string $title = '' ) {
+	public static function create_from_file( array $checked, array $terms, string $access, bool $publish, string $mode, string $title = '', array $roles = array() ) {
 		if ( DocumentType::at_cap() ) {
 			return self::cap_error();
 		}
@@ -89,12 +90,17 @@ class Documents {
 				'post_type'   => DocumentType::POST_TYPE,
 				'post_status' => 'draft',
 				'post_title'  => '' === $title ? self::title_from( (string) $checked['file_name'] ) : $title,
-				'meta_input'  => array( DocumentType::META_ACCESS => 'members' === $access ? 'members' : 'public' ),
+				'meta_input'  => array( DocumentType::META_ACCESS => in_array( $access, array( 'members', 'roles' ), true ) ? $access : 'public' ),
 			),
 			true
 		);
 		if ( is_wp_error( $id ) ) {
 			return $id;
+		}
+		if ( 'roles' === $access ) {
+			foreach ( array_unique( $roles ) as $slug ) {
+				add_post_meta( $id, DocumentType::META_ROLE, $slug );
+			}
 		}
 		foreach ( $terms as $taxonomy => $ids ) {
 			$exist = array_filter( array_map( 'absint', $ids ), static fn( int $term_id ): bool => $term_id > 0 && (bool) term_exists( $term_id, $taxonomy ) );

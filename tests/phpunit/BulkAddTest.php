@@ -282,4 +282,25 @@ class BulkAddTest extends WP_UnitTestCase {
 		$this->bulk->run();
 		$this->assertSame( '1 file was not received: this site accepts ' . (int) ini_get( 'max_file_uploads' ) . ' at a time. Add them again.', $this->texts()[1] );
 	}
+
+	public function test_chosen_roles_are_stored_on_each_document() {
+		$_POST = array(
+			'perfdocs_access' => 'roles',
+			'perfdocs_roles'  => array( 'editor' ),
+		);
+		$this->choose( array( 'a.pdf' ) );
+		$this->bulk->run();
+		$docs = $this->docs();
+		$this->assertCount( 1, $docs );
+		$this->assertSame( 'roles', DocumentType::access( $docs[0]->ID ) );
+		$this->assertSame( array( 'editor' ), get_post_meta( $docs[0]->ID, DocumentType::META_ROLE, false ) );
+	}
+
+	public function test_chosen_roles_with_no_role_adds_nothing() {
+		$_POST = array( 'perfdocs_access' => 'roles' );
+		$this->choose( array( 'a.pdf' ) );
+		$this->bulk->run();
+		$this->assertSame( array(), $this->docs() );
+		$this->assertSame( array( 'Choose at least one role.' ), $this->texts() );
+	}
 }

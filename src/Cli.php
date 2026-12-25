@@ -57,7 +57,7 @@ class Cli {
 	 * : publish, or draft for every draft status.
 	 *
 	 * [--access=<access>]
-	 * : public or members.
+	 * : public, members or roles.
 	 *
 	 * [--format=<format>]
 	 * : table, json or csv.
@@ -94,7 +94,10 @@ class Cli {
 	 * : Document type slugs, comma-separated.
 	 *
 	 * [--access=<access>]
-	 * : public or members.
+	 * : public, members or roles.
+	 *
+	 * [--role=<slugs>]
+	 * : Role slugs, comma-separated; required with --access=roles.
 	 *
 	 * [--publish]
 	 * : Publish them.
@@ -222,8 +225,8 @@ class Cli {
 		if ( ! isset( $statuses[ $status ] ) || ( isset( $assoc['status'] ) && '' === $status ) ) {
 			return self::result( 2, array( __( 'Unknown --status: use publish or draft.', 'performant-document-library' ) ) );
 		}
-		if ( isset( $assoc['access'] ) && ! in_array( $access, array( 'public', 'members' ), true ) ) {
-			return self::result( 2, array( __( 'Unknown --access: use public or members.', 'performant-document-library' ) ) );
+		if ( isset( $assoc['access'] ) && ! in_array( $access, array( 'public', 'members', 'roles' ), true ) ) {
+			return self::result( 2, array( __( 'Unknown --access: use public, members or roles.', 'performant-document-library' ) ) );
 		}
 		$posts = get_posts(
 			array(
@@ -309,7 +312,7 @@ class Cli {
 		$added    = 0;
 		foreach ( $args as $path ) {
 			$checked = Upload::check_local( $path );
-			$id      = is_wp_error( $checked ) ? $checked : Documents::create_from_file( $checked, $terms, (string) ( $assoc['access'] ?? 'public' ), isset( $assoc['publish'] ), 'copy', $title );
+			$id      = is_wp_error( $checked ) ? $checked : Documents::create_from_file( $checked, $terms, (string) ( $assoc['access'] ?? 'public' ), isset( $assoc['publish'] ), 'copy', $title, self::role_slugs( $assoc ) );
 			if ( is_wp_error( $id ) ) {
 				/* translators: 1: the path as given, 2: why it was refused. */
 				$lines[] = sprintf( __( 'Refused %1$s: %2$s', 'performant-document-library' ), $path, $id->get_error_message() );
@@ -344,8 +347,12 @@ class Cli {
 		if ( isset( $assoc['title'] ) && count( $args ) > 1 ) {
 			return __( '--title can only be used with one file.', 'performant-document-library' );
 		}
-		if ( isset( $assoc['access'] ) && ! in_array( $assoc['access'], array( 'public', 'members' ), true ) ) {
-			return __( 'Unknown --access: use public or members.', 'performant-document-library' );
+		if ( isset( $assoc['access'] ) && ! in_array( $assoc['access'], array( 'public', 'members', 'roles' ), true ) ) {
+			return __( 'Unknown --access: use public, members or roles.', 'performant-document-library' );
+		}
+		$role_error = $this->role_refusal( $assoc );
+		if ( '' !== $role_error ) {
+			return $role_error;
 		}
 		if ( isset( $assoc['expires'] ) && '' === Expiry::clean( $assoc['expires'] ) ) {
 			return __( 'Unknown --expires: use a real date as YYYY-MM-DD.', 'performant-document-library' );
@@ -357,6 +364,38 @@ class Cli {
 			}
 		}
 		return '';
+	}
+
+	/**
+	 * Why --role can't be used as given, or ''.
+	 *
+	 * @param array<string,string> $assoc Named arguments.
+	 */
+	private function role_refusal( array $assoc ): string {
+		$roles = self::role_slugs( $assoc );
+		if ( 'roles' !== ( $assoc['access'] ?? '' ) ) {
+			return isset( $assoc['role'] ) ? __( '--role needs --access=roles.', 'performant-document-library' ) : '';
+		}
+		if ( ! $roles ) {
+			return __( '--access=roles needs --role=<slugs>.', 'performant-document-library' );
+		}
+		foreach ( $roles as $slug ) {
+			if ( ! wp_roles()->is_role( $slug ) ) {
+				/* translators: %s: a role slug. */
+				return sprintf( __( 'Unknown role: %s', 'performant-document-library' ), $slug );
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * The slugs of --role.
+	 *
+	 * @param array<string,string> $assoc Named arguments.
+	 * @return string[]
+	 */
+	private static function role_slugs( array $assoc ): array {
+		return array_values( array_unique( array_filter( array_map( 'trim', explode( ',', (string) ( $assoc['role'] ?? '' ) ) ), static fn( string $slug ): bool => '' !== $slug ) ) );
 	}
 
 	/**

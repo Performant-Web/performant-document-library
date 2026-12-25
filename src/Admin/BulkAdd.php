@@ -7,6 +7,7 @@
 
 namespace Performant\DocumentLibrary\Admin;
 
+use Performant\DocumentLibrary\Access;
 use Performant\DocumentLibrary\Documents;
 use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Upload;
@@ -57,6 +58,10 @@ class BulkAdd {
 		$nonce = isset( $_GET['_wpnonce'] ) && is_string( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
 		if ( ! current_user_can( DocumentType::capability() ) || '' === $nonce || false === wp_verify_nonce( $nonce, self::ACTION ) ) {
 			$this->refuse();
+		}
+		if ( $this->wants_roles() && ! $this->posted_roles() ) {
+			$this->queue( array( DocumentEditor::choose_a_role() ) );
+			return admin_url( 'upload.php?page=' . Screen::SLUG );
 		}
 		$files = $this->received_files();
 		if ( ! $files && $this->over_post_max() ) {
@@ -156,8 +161,24 @@ class BulkAdd {
 		if ( is_wp_error( $checked ) ) {
 			return $checked;
 		}
-		$access = isset( $_POST['perfdocs_access'] ) && 'members' === $_POST['perfdocs_access'] ? 'members' : 'public';
-		return Documents::create_from_file( $checked, $this->posted_terms(), $access, ! empty( $_POST['perfdocs_publish'] ), $upload ? 'upload' : 'copy' );
+		$access = $this->wants_roles() ? 'roles' : ( isset( $_POST['perfdocs_access'] ) && 'members' === $_POST['perfdocs_access'] ? 'members' : 'public' );
+		return Documents::create_from_file( $checked, $this->posted_terms(), $access, ! empty( $_POST['perfdocs_publish'] ), $upload ? 'upload' : 'copy', '', $this->posted_roles() );
+	}
+
+	/**
+	 * Whether the third choice, "Chosen roles", was posted.
+	 */
+	private function wants_roles(): bool {
+		return isset( $_POST['perfdocs_access'] ) && 'roles' === $_POST['perfdocs_access'];
+	}
+
+	/**
+	 * The ticked roles that exist on this site.
+	 *
+	 * @return string[]
+	 */
+	private function posted_roles(): array {
+		return Access::clean_posted( $_POST['perfdocs_roles'] ?? array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- each slug is matched against a strict pattern.
 	}
 
 	/**
@@ -219,7 +240,9 @@ class BulkAdd {
 		self::render_terms( DocumentType::TYPE, __( 'Document types', 'performant-document-library' ), $terms );
 		echo '<fieldset><legend>' . esc_html__( 'Who can download', 'performant-document-library' ) . '</legend>';
 		echo '<label><input type="radio" name="perfdocs_access" value="public" checked> ' . esc_html__( 'Everyone', 'performant-document-library' ) . '</label><br>';
-		echo '<label><input type="radio" name="perfdocs_access" value="members"> ' . esc_html__( 'Logged-in users only', 'performant-document-library' ) . '</label></fieldset>';
+		echo '<label><input type="radio" name="perfdocs_access" value="members"> ' . esc_html__( 'Logged-in users only', 'performant-document-library' ) . '</label><br>';
+		echo '<label><input type="radio" name="perfdocs_access" value="roles"> ' . esc_html__( 'Chosen roles', 'performant-document-library' ) . '</label></fieldset>';
+		EditorBoxes::role_fieldset( array(), false );
 		echo '<p><label><input type="checkbox" name="perfdocs_publish" value="1"> ' . esc_html__( 'Publish them now', 'performant-document-library' ) . '</label></p>';
 		echo '<input type="hidden" name="perfdocs_chosen" value="0">';
 		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Add files', 'performant-document-library' ) . '</button></p></form>';

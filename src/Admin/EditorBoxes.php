@@ -7,6 +7,7 @@
 
 namespace Performant\DocumentLibrary\Admin;
 
+use Performant\DocumentLibrary\Access;
 use Performant\DocumentLibrary\DocumentType;
 use Performant\DocumentLibrary\Expiry;
 use Performant\DocumentLibrary\ExtraDetails;
@@ -66,13 +67,48 @@ class EditorBoxes {
 		$access = DocumentType::access( (int) $post->ID );
 		echo '<p><strong>' . esc_html__( 'Who can download', 'performant-document-library' ) . '</strong></p>';
 		printf( '<p><label><input type="radio" name="perfdocs_access" value="public"%s> %s</label><br>', checked( 'public', $access, false ), esc_html__( 'Everyone', 'performant-document-library' ) );
-		printf( '<label><input type="radio" name="perfdocs_access" value="members"%s> %s</label></p>', checked( 'members', $access, false ), esc_html__( 'Logged-in users only', 'performant-document-library' ) );
+		printf( '<label><input type="radio" name="perfdocs_access" value="members"%s> %s</label><br>', checked( 'members', $access, false ), esc_html__( 'Logged-in users only', 'performant-document-library' ) );
+		printf( '<label><input type="radio" name="perfdocs_access" value="roles"%s> %s</label></p>', checked( 'roles', $access, false ), esc_html__( 'Chosen roles', 'performant-document-library' ) );
+		self::role_fieldset( Access::roles( (int) $post->ID ), 'roles' !== $access );
 		self::expiry_field( (int) $post->ID );
 		self::extra_rows( (int) $post->ID );
 		if ( 'auto-draft' !== $post->post_status ) {
 			echo '<p><label for="perfdocs-link"><strong>' . esc_html__( 'Link to this document', 'performant-document-library' ) . '</strong></label></p>';
 			printf( '<p><input type="text" id="perfdocs-link" class="large-text" readonly value="%s"> <button type="button" class="button" data-perfdocs-copy="perfdocs-link">%s</button></p>', esc_attr( self::link( (int) $post->ID ) ), esc_html__( 'Copy', 'performant-document-library' ) );
 		}
+	}
+
+	/**
+	 * The role checkboxes, always printed so they work without JavaScript; the inline script hides them.
+	 *
+	 * @param string[] $stored Slugs stored on the document (ticked).
+	 * @param bool     $hidden Whether to start hidden.
+	 */
+	public static function role_fieldset( array $stored, bool $hidden ): void {
+		printf( '<fieldset data-perfdocs-roles%s><legend>%s</legend>', $hidden ? ' hidden' : '', esc_html__( 'Roles', 'performant-document-library' ) );
+		foreach ( Access::role_choices( $stored ) as $slug => $label ) {
+			printf( '<label><input type="checkbox" name="perfdocs_roles[]" value="%s"%s> %s</label><br>', esc_attr( $slug ), checked( in_array( $slug, $stored, true ), true, false ), esc_html( $label ) );
+		}
+		echo '</fieldset>';
+	}
+
+	/**
+	 * The list column text: Everyone, Logged-in users only, or the chosen roles.
+	 *
+	 * @param int $doc_id Document ID.
+	 */
+	public static function access_text( int $doc_id ): string {
+		$access = DocumentType::access( $doc_id );
+		if ( 'public' === $access ) {
+			return __( 'Everyone', 'performant-document-library' );
+		}
+		if ( 'roles' !== $access ) {
+			return __( 'Logged-in users only', 'performant-document-library' );
+		}
+		$stored  = Access::roles( $doc_id );
+		$choices = Access::role_choices( $stored );
+		/* translators: %s: role names, comma-separated. */
+		return sprintf( __( 'Roles: %s', 'performant-document-library' ), implode( ', ', array_intersect_key( $choices, array_flip( $stored ) ) ) );
 	}
 
 	/**
@@ -316,6 +352,6 @@ class EditorBoxes {
 			return;
 		}
 		echo '<style>#visibility{display:none}#perfdocs-versions td,#perfdocs-versions th{vertical-align:top}#perfdocs-versions .perfdocs-versions-scroll{overflow-x:auto}</style>';
-		wp_print_inline_script_tag( "document.addEventListener('click',function(e){var b=e.target.closest('[data-perfdocs-copy]');if(!b||!navigator.clipboard){return;}var f=document.getElementById(b.getAttribute('data-perfdocs-copy'));f.select();navigator.clipboard.writeText(f.value);});" );
+		wp_print_inline_script_tag( "document.addEventListener('change',function(e){if(e.target.name!=='perfdocs_access'){return;}var f=document.querySelector('[data-perfdocs-roles]');if(f){f.hidden=e.target.value!=='roles';}});document.addEventListener('click',function(e){var b=e.target.closest('[data-perfdocs-copy]');if(!b||!navigator.clipboard){return;}var f=document.getElementById(b.getAttribute('data-perfdocs-copy'));f.select();navigator.clipboard.writeText(f.value);});" );
 	}
 }

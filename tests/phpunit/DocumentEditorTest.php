@@ -576,4 +576,49 @@ class DocumentEditorTest extends WP_UnitTestCase {
 		EditorBoxes::document_box( get_post( $id ) );
 		$this->assertStringContainsString( 'No end date', (string) ob_get_clean() );
 	}
+
+	public function test_the_box_offers_chosen_roles_and_saves_them() {
+		$id = $this->doc();
+		ob_start();
+		EditorBoxes::document_box( get_post( $id ) );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'value="roles"', $html );
+		$this->assertStringContainsString( 'name="perfdocs_roles[]" value="editor"', $html );
+		$this->with_nonce( $id );
+		$_POST['perfdocs_access'] = 'roles';
+		$_POST['perfdocs_roles']  = array( 'editor' );
+		$this->save( $id );
+		$this->assertSame( 'roles', DocumentType::access( $id ) );
+		$this->assertSame( array( 'editor' ), get_post_meta( $id, DocumentType::META_ROLE, false ) );
+		$_POST['perfdocs_access'] = 'public';
+		$this->save( $id );
+		$this->assertSame( array(), get_post_meta( $id, DocumentType::META_ROLE, false ) );
+	}
+
+	public function test_roles_with_nothing_valid_keeps_the_earlier_access() {
+		$id = $this->doc();
+		update_post_meta( $id, DocumentType::META_ACCESS, 'public' );
+		$this->with_nonce( $id );
+		$_POST['perfdocs_access'] = 'roles';
+		$this->save( $id );
+		$this->assertSame( array( 'Choose at least one role.' ), $this->messages() );
+		$_POST['perfdocs_roles'] = array( 'bad slug!' );
+		$this->save( $id );
+		$this->assertSame( array( 'Choose at least one role.' ), $this->messages() );
+		$this->assertSame( 'public', DocumentType::access( $id ) );
+	}
+
+	public function test_a_deleted_role_stays_listed_and_ticked() {
+		$id = $this->doc();
+		add_role( 'perfdocs_gone', 'Gone' );
+		update_post_meta( $id, DocumentType::META_ACCESS, 'roles' );
+		add_post_meta( $id, DocumentType::META_ROLE, 'perfdocs_gone' );
+		remove_role( 'perfdocs_gone' );
+		ob_start();
+		EditorBoxes::document_box( get_post( $id ) );
+		$html = ob_get_clean();
+		$this->assertStringContainsString( 'perfdocs_gone (no longer exists)', $html );
+		$this->assertMatchesRegularExpression( '/value="perfdocs_gone" checked/', $html );
+		$this->assertSame( 'Roles: perfdocs_gone (no longer exists)', EditorBoxes::access_text( $id ) );
+	}
 }

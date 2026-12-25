@@ -7,6 +7,7 @@
 
 namespace Performant\DocumentLibrary\Admin;
 
+use Performant\DocumentLibrary\Access;
 use Performant\DocumentLibrary\Documents;
 use Performant\DocumentLibrary\Expiry;
 use Performant\DocumentLibrary\ExtraDetails;
@@ -223,9 +224,7 @@ class DocumentEditor {
 			return;
 		}
 		$access = $this->text( 'perfdocs_access', 10 );
-		if ( in_array( $access, array( 'public', 'members' ), true ) ) {
-			update_post_meta( $post_id, DocumentType::META_ACCESS, $access );
-		}
+		$this->save_access( $post_id, $access );
 		$this->save_extra( $post_id );
 		$this->save_expiry( $post_id );
 		$version = absint( $_POST['perfdocs_current_id'] ?? 0 );
@@ -235,6 +234,45 @@ class DocumentEditor {
 		}
 		Versions::update_meta( $version, $this->text( 'perfdocs_current_label', 40 ), $this->text( 'perfdocs_current_date', 10 ), $this->text( 'perfdocs_current_note', 200 ) );
 		Documents::sync_post( $post_id );
+	}
+
+	/**
+	 * The notice for "Chosen roles" with no role ticked.
+	 *
+	 * @return array<string,string>
+	 */
+	public static function choose_a_role(): array {
+		return array(
+			'type' => 'error',
+			'text' => __( 'Choose at least one role.', 'performant-document-library' ),
+		);
+	}
+
+	/**
+	 * Store who can download; "roles" with no valid role keeps what was there and says so.
+	 *
+	 * @param int    $post_id Document ID.
+	 * @param string $access  The posted choice.
+	 */
+	private function save_access( int $post_id, string $access ): void {
+		if ( $post_id < 1 ) {
+			return;
+		}
+		if ( 'roles' === $access ) {
+			$slugs = Access::clean_posted( $_POST['perfdocs_roles'] ?? array(), Access::roles( $post_id ) ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- each slug is matched against a strict pattern.
+			if ( ! $slugs ) {
+				$this->queue( array( self::choose_a_role() ), 'editor' );
+				return;
+			}
+			update_post_meta( $post_id, DocumentType::META_ACCESS, 'roles' );
+			delete_post_meta( $post_id, DocumentType::META_ROLE );
+			foreach ( $slugs as $slug ) {
+				add_post_meta( $post_id, DocumentType::META_ROLE, $slug );
+			}
+		} elseif ( in_array( $access, array( 'public', 'members' ), true ) ) {
+			update_post_meta( $post_id, DocumentType::META_ACCESS, $access );
+			delete_post_meta( $post_id, DocumentType::META_ROLE );
+		}
 	}
 
 	/**
@@ -356,7 +394,7 @@ class DocumentEditor {
 		}
 		$post_id = (int) $post_id;
 		if ( 'perfdocs_access' === $column ) {
-			echo 'public' === get_post_meta( $post_id, DocumentType::META_ACCESS, true ) ? esc_html__( 'Everyone', 'performant-document-library' ) : esc_html__( 'Logged-in users only', 'performant-document-library' );
+			echo esc_html( EditorBoxes::access_text( $post_id ) );
 			return;
 		}
 		if ( null === $reads || ! isset( $reads['seen'][ $post_id ] ) ) {
