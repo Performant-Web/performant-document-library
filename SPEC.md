@@ -7,7 +7,7 @@
 | Slug | `performant-document-library` (free on WordPress.org when checked 2026-12-06; recheck before submission) |
 | Status | draft |
 | Category | business-sites |
-| Last updated | 2026-12-19 |
+| Last updated | 2026-12-25 |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`) |
 | Research | factory `research/performant-document-library.md` (figures of 2026-12-06), rechecked in §4 and §16 |
 | Taste and defaults | factory [`design-guidance.md`](https://github.com/Performant-Web/factory/blob/main/design-guidance.md) |
@@ -87,6 +87,24 @@ This is a well-served category. We do not try to match the leaders on selling, l
 | *Paid version:* files hosted on Dropbox, Google Drive or Office 365 | not doing: files stay on the site | §7 |
 | *Paid version:* lead capture before download | not doing (v1) | §7 |
 
+**Parity, v0.2** (the same source and date as above; each row is a row of the table above that says *later*, written as a feature. The v0.1 rows are unchanged.)
+
+| Their version | Ours | Where |
+| --- | --- | --- |
+| A grid layout with 1 to 6 columns and a choice of card content | **v0.2** | F7 |
+| *Paid version:* folders layout | **v0.2**: categories shown as folders | F7 |
+| Documents per page, and visitors can change it | **v0.2**: the visitor's own choice, kept in the address only | F8 |
+| *Paid version:* private libraries by role | **v0.2**: a document can be limited to chosen roles | F9 |
+| *Paid version:* private libraries by user, or by password | not in v0.2: stores users or visitor state; for Mike's decision (PR description) | — |
+| *Paid version:* a page per document | **v0.2**: a document's own view inside the library's page, with no new post type or address | F10 |
+| *Paid version:* document preview | **v0.2**: a raster image is shown in the document's view; a PDF opens in the browser's own viewer | F10 |
+| *Paid version:* multi-file zip download | **v0.2** | F11 |
+| Resumable downloads (`Range`) | **v0.2** | F12 |
+| *Paid version:* document expiry | **v0.2** | F13 |
+| *Paid version:* custom fields | **v0.2**: up to 5 name and value pairs per document | F14 |
+| *Paid version:* CSV import, importing Media Library files | **v0.2**: from the command line (CSV) and on our screen (Media Library) | F15 |
+| *Paid version:* audio and video players | not in v0.2: needs a change to Must never 6; for Mike's decision | — |
+
 ## 5. Search keywords
 
 | Field | Value |
@@ -133,6 +151,27 @@ The plugin does the whole job of publishing a library of documents for one site,
 - **Old versions offered to visitors.** Visitors get the current version; earlier ones are for the owner. Offered to visitors later if support asks for it.
 - **Access by role, by user or by password; a page per document; grid and folder layouts; CSV import; importing from the Media Library; zip of several files; expiry dates; search inside files; resumable downloads (`Range`) and handing files to the web server (`X-Sendfile`, `X-Accel-Redirect`):** each is a parity row marked later or a known limit; added from support requests.
 - **Selling files, licences, download limits per user:** a different product.
+
+**Scope in v0.2.** Everything in the v0.1 table stays. v0.2 adds, all free, each one marked **v0.2** (the planner files its issues once SPEC.md merges; they do not wait for the v0.1 release):
+
+| Capability | In v0.2 |
+| --- | --- |
+| A grid layout (1 to 6 columns, a choice of card content) and a folders layout built from the categories | **v0.2**, F7 |
+| The visitor chooses how many documents a page shows | **v0.2**, F8 |
+| Access limited to chosen roles | **v0.2**, F9 |
+| A document's own view in the library page, with a preview of images | **v0.2**, F10 |
+| Download several documents as one zip | **v0.2**, F11 |
+| Resumable downloads (`Range`) | **v0.2**, F12 |
+| An end date after which a document is not available | **v0.2**, F13 |
+| Up to 5 extra name and value details per document | **v0.2**, F14 |
+| Import from a CSV file (command line) and from the Media Library (our screen) | **v0.2**, F15 |
+
+**Not in v0.2** (each stays on the "not doing" or "later" list above until Mike decides; the reason is in the pull request that added v0.2):
+- Access by user or by password (stores users or visitor state, Must never 3).
+- Audio and video players (would send audio and video for showing in the browser, which Must never 6 forbids today).
+- Search inside files (needs a text-extraction library).
+- Handing files to the web server (`X-Sendfile`, `X-Accel-Redirect`): the file's path would travel in a response header (Must never 1).
+- Old versions offered to visitors: v0.1 says "if support asks for it"; no request has been recorded.
 
 ## 8. User flows and acceptance criteria
 
@@ -395,9 +434,248 @@ WP-CLI (a person at the shell counts as the owner):
 - [ ] Given only drafts exist, then the status header is green and reads "0 documents published. 0 downloads counted." and "Most downloaded" says "No downloads counted yet."
 - [ ] Given a file of the missing list is put back by hand, when its document's edit screen is opened, then it leaves the missing list and the amber line goes when the list is empty.
 
+### v0.2 flows (F7 to F15)
+
+Everything above is v0.1 and does not change. The flows below are **v0.2**; each continues the numbering, keeps the rules of §6, and where it extends a v0.1 table it says which line it adds. v0.2 is done when every v0.2 box is ticked. Words used above keep their meaning, with two additions: a document is *expired* when its end date (F13) has passed, and a document is *listed* for a visitor when it is published, not expired, and allowed for that visitor (F9). A page with `layout`, `detail`, `zip` and the other new settings set to their defaults looks and works as it did in v0.1.
+
+**v0.2 build order.** Milestone 5, the rules every later feature relies on: `Access` (F9), `Expiry` (F13) and `ExtraDetails` (F14), with their fields in the editor, their lines in `Front\Query` and `Front\Download`, and the diagnostics lines. Milestone 6: `Front\Download`'s `Range` answers (F12), `Front\LibraryCards` (F7) and the visitor's page size (F8). Milestone 7: the document's view, `Front\Detail` (F10), and `Front\ZipDownload` (F11). Milestone 8: `Importer` and `Admin\MediaImport` (F15), then a pass that checks the v0.2 budgets (§10) and the edge cases (§12) on the large fixture. v0.2 issues do not wait for a release.
+
+**F7 Grid and folders layouts.** Code: `Front\LibraryCards` (the card grid and the folders), `Front\Library`, `Front\Query`, `Front\Embed`, `assets/library.css`. New settings of the block and the shortcode (F5), all optional:
+
+| Setting | Values | Default |
+| --- | --- | --- |
+| `layout` | `table` (F4), `grid` or `folders` | `table` |
+| `grid_columns` | 1 to 6; a value outside is moved to the nearest end. Used by `grid` and `folders` | 3 |
+| `card` | any of `description`, `category`, `type`, `version`, `date`, `file`, `details` (F14), in the order to show | `description,file` |
+
+*Grid.* The form, the count line, the results region and the page links are F4's, unchanged; only the table is replaced by a list of cards, one per document, in the same order. A card holds the title, then the chosen `card` content, then the same link as the table's (same `perfdocs_row_link` filter, same `open_in_browser` rule, same `aria-label`). The columns are CSS only: `grid_columns` across on a wide screen, 2 under 782 px and 1 under 480 px. A cell with no value is left out of the card.
+
+*Folders.* A *folder* is a category. With no search words and no `dl_cat`, the results region shows the block's top-level categories (the block's `categories` setting, or every top-level category) as folders, each with its name and "<n> documents" (the listed documents in it and in its child categories, counted once each), then, under them, the listed documents that have no category, as the table. In a chosen category (`dl_cat`), it shows a path ("All documents / Pumps / Series A", each part but the last a link), the category's child categories as folders, then the listed documents that are in this category itself, as the table. A folder with no listed document for this visitor is not shown. With search words, the layout shows a flat result across every category, as the table, with the path "All documents"; the "All categories" select is not shown in this layout, because the folders do that job; the type select, the sort and the page size still are. Folder links are ordinary `?dl_cat=<id>` addresses, so they work without JavaScript and can be shared. The counts come from one read of at most 2,000 listed document ids and one read of their terms, not one query per folder.
+
+| State | Shown |
+| --- | --- |
+| `layout` is not one of the three | `table` |
+| A grid or folders library has no listed document | F4's "No documents are available yet." |
+| A folder has no listed document in it or below it for this visitor (a direct `dl_cat` for it) | F4's "No documents match" state |
+| Search words and `layout=folders` | the flat result and its path, as above |
+
+- [ ] Given the fixture, `layout="grid"` and `grid_columns="2"`, when a logged-out visitor loads the page, then 8 cards are in the results region, in title order, each with a Download link to its stable link, and the count line reads "Showing 1–8 of 8 documents".
+- [ ] Given `grid_columns="9"` and `grid_columns="0"`, then the grid uses 6 and 1 columns.
+- [ ] Given `card="file,date"`, then each card holds the title, the file line and the date, in that order, and no description.
+- [ ] Given `layout="folders"` and a logged-out visitor, then the folders "Pumps" (5 documents, its child "Series A" included) and "Valves" (3) are shown, and no `members` document is counted; given a logged-in subscriber, "Valves" reads "4 documents".
+- [ ] Given the visitor presses "Pumps", then the path "All documents / Pumps", the folder "Series A" (2) and the 3 documents in "Pumps" itself are shown; given "Series A", 2 documents and no folders.
+- [ ] Given a search for "ab-1234" in the folders layout, then one document is listed with the path "All documents", and no folder.
+- [ ] Given JavaScript is off, then every folder link and every page link works as a page request and gives the same results.
+- [ ] Given the large fixture (2,000 documents) in each layout, then the first render stays inside §10's v0.2 budget.
+- [ ] Given axe-core on each layout, then there is no serious or critical violation, and a folder's link reads its name and count.
+
+**F8 The visitor chooses how many documents a page shows.** Code: `Front\Library`, `Front\Query`, `Rest`, `assets/library.js`. A new setting, `per_page_choice` (`1` or `0`, default `0`). When it is `1`, the form of F4 has a "Documents per page" select with the values 10, 25, 50 and 100 and the block's own `per_page` (so 5 values at most, no duplicates, in order). The choice is the form field `dl_per` and `per` in the REST route; it is part of the address and is kept nowhere else: no cookie, no storage of the browser, no user meta (Must never 3). A value that is not one of the select's values is ignored, as if absent. Changing the select runs the search like the other selects (F4), and starts again at page 1.
+
+- [ ] Given `per_page_choice="1"` and `per_page="25"` on the large fixture, then the select offers 10, 25, 50 and 100, and `dl_per=50` shows "Showing 1–50 of 2,000 documents" and 40 pages.
+- [ ] Given `dl_per=7`, then the block's 25 is used; given `per_page_choice="0"` and `dl_per=50`, then `dl_per` is ignored.
+- [ ] Given `per_page="10"`, then the select offers 10, 25, 50 and 100 once each.
+- [ ] Given the choice is made, then no cookie is set, nothing is written to the browser's storage and no row is written to the database.
+- [ ] Given `GET /documents?per=500`, then 400 `perfdocs_bad_request` naming `per`.
+
+**F9 Access by role.** Code: `Access` (the one rule: may this requester have this document), `Admin\DocumentEditor`, `Admin\EditorBoxes`, `Admin\BulkAdd`, `Front\Query`, `Front\Download`, `Cli`. In v0.1 "Who can download" has two values; v0.2 adds a third, `roles` ("Chosen roles"): the document can be downloaded only by a logged-in user who has at least one of the chosen roles on this site. The value is stored as `_perfdocs_access` = `roles`, and the chosen role slugs as one meta row each under `_perfdocs_role`. A site that goes back to v0.1 reads `roles` as "not exactly `public`", so as `members`, which is the stricter reading that v0.1 already guarantees.
+
+| Who | Result |
+| --- | --- |
+| a manager | always allowed, for every access value |
+| a logged-out visitor | not allowed (F2 line 6's redirect to the login page applies to `roles` too) |
+| a logged-in user with one of the chosen roles on this site | allowed |
+| a logged-in user with none of them, including a user on a multisite network who is not a member of this site | not allowed |
+| any user, when no role is stored, or every stored role slug has been deleted from the site | not allowed; managers only |
+
+*The edit screen.* "Who can download" gets the third choice "Chosen roles", and a list of the site's roles (WordPress's own role names, `wp_roles()`) as checkboxes, shown when it is chosen (and always printed, so it works without JavaScript). Saving "Chosen roles" with no role ticked keeps the earlier access and shows "Choose at least one role." A stored role that no longer exists is listed as "<slug> (no longer exists)". The document list's "who can download" column reads "Roles: Editor, Shop manager". "Add several at once" (F3) gets the same choice and checkboxes. WP-CLI takes `--access=roles` with `--role=<slugs>` (each must be an existing role, else exit 2; `--access=roles` without `--role` exits 2), and `list --access=roles` filters.
+
+*Where the rule applies.* `Access` is the only place that decides it; `Front\Query` (the list, both selects' terms, the folder counts, the zip, the document's view) and `Front\Download` both call it. **F2 gets one line, between its lines 6 and 7:** *6b. the access is `roles`, the requester is logged in, and has none of the roles and is not a manager: 404.* A document of this kind is listed for a logged-in user with a role, and for nobody else. `Front\Query` adds it with one nested meta clause, so the query count does not change. `X-Robots-Tag: noindex` is sent for `roles` as for `members`.
+
+- [ ] Given a published document with access `roles` and the role `editor`, when a logged-out browser requests its stable link, then 302 to the login address; when a subscriber does, then 404 "This document is not available."; when an editor does, then 200 with the file and `X-Robots-Tag: noindex`; when an administrator does, then 200 and no count.
+- [ ] Given that document and a logged-out visitor, a subscriber and an editor, when the library page is loaded, then it is listed for the editor only, and its title is in the page's HTML for nobody else.
+- [ ] Given that document, then it is not counted in the folder numbers, not in the zip, and not in the document's view for the subscriber (F7, F10, F11).
+- [ ] Given a document saved as "Chosen roles" with nothing ticked, then its earlier access is kept and "Choose at least one role." is shown.
+- [ ] Given the role `editor` is removed from the site, then the document answers 404 to every non-manager and the editor screen shows "editor (no longer exists)".
+- [ ] Given a multisite user who is not a member of the site, then the document answers 404 to them.
+- [ ] Given a crafted save with `_perfdocs_access` set to `roles` and a slug that is not a string of letters, digits, `_` and `-`, then that slug is dropped.
+- [ ] Given `wp performant-docs add a.pdf --access=roles`, then nothing is added and the exit code is 2.
+- [ ] Given the leak test of Must never 1 runs over every new answer of this flow, then it passes.
+
+**F10 A document's own view, with a preview.** Code: `Front\Detail`, `Front\Library`, `Front\Embed`. This is the "page per document" without a new post type, address or rewrite rule: the document's view is the library's own page with `dl_doc=<post id>` added. A new setting, `detail` (`1` or `0`, default `0`). When it is `1`, each title in the table and the cards links to the page with `dl_doc=<id>`, and the document's view replaces the list for that request. The document's stable link and Must never 5 are untouched, and the download link is still the stable link.
+
+*What the view shows:* the title; the full description; the categories and the types; the current version's label, date, and the file's extension and size; the extra details (F14); the download link (the same markup, filter and `open_in_browser` rule as F4's row); a preview, below; and "Back to the list" (the same page with the other `dl_` values and no `dl_doc`). Earlier versions and notes are never shown.
+
+*The preview.* For a raster image (`png`, `jpg`, `jpeg`, `gif`, `webp`), an `<img>` whose source is the stable link plus `&view=1`, with `alt` the title, `loading="lazy"` and the file's own limits (no resizing). For a PDF, nothing is embedded: the "Open" link of F4 is shown, since the plugin has no viewer (§7). Other types have no preview. The preview goes through F2, so it follows the same checks and is not counted twice (`Counter` counts an image request like any other; a visitor who opens the view and downloads makes two requests, a known limit that the "counts are requests" line already states).
+
+| State | Shown |
+| --- | --- |
+| `dl_doc` is not a whole number, or not a document of ours | the library's list, as if absent |
+| The document is not listed for this visitor (draft, trashed, expired, not allowed) | "This document is not available." and "Back to the list"; the page sends `noindex` (`wp_robots`) and the same words for every reason |
+| The document has no current version | as "not available" |
+| The current version's file is missing | the view without the preview, and the download link as in F4 (the link itself answers 404, F2 line 8) |
+| `detail` is `0` and `dl_doc` is in the address | ignored; the list is shown |
+
+The view is one server render with no script. It adds one `WP_Query` by id and the document's terms and meta; the page title and the address of the page are the page's own (a known limit: the page does not take the document's title).
+
+- [ ] Given `detail="1"`, when a logged-out visitor presses the title "Series A pump datasheet", then the page shows its full description, its categories, "AB-1234-datasheet.pdf" metadata as extension and size, the Download link, and "Back to the list", and no earlier version.
+- [ ] Given a PNG document, then the view holds an `<img>` whose source ends `&view=1` and that answers 200 with `Content-Disposition: inline`; given a PDF, then no `<img>` and no `<iframe>`, `<embed>` or `<object>`, and the "Open" link; given a `.docx`, no preview.
+- [ ] Given `dl_doc` for a draft, a trashed document, an expired one, a `members` one (logged out) and a `roles` one (wrong role), then each shows "This document is not available." with the same words, and no title, file name or description of that document is in the page's HTML.
+- [ ] Given "Back to the list" after a search, then the search words and page are kept.
+- [ ] Given `detail="0"` and `dl_doc=123`, then the list is shown.
+- [ ] Given a title containing `<script>`, then it is printed escaped in the view.
+- [ ] Given axe-core on the view, then there is no serious or critical violation.
+
+**F11 Download several documents as one zip.** Code: `Front\ZipDownload` (the request and the writer), `Access`, `Counter`, `Front\Library`, `Front\LibraryTable`, `Front\LibraryCards`. A new setting, `zip` (`1` or `0`, default `0`). When it is `1`, each row or card has a checkbox "Select <title>", and under the results there is a button "Download selected (.zip)". The checkboxes belong to a second form (the HTML `form` attribute), a GET to the home URL with `perfdocs_zip[]=<id>` for each ticked one, so it works without JavaScript and does not send the search form's fields. The same request can be written `?perfdocs_zip=12,34,56`.
+
+*The request.* On `init` at priority 20, next to F2's check: when `perfdocs_zip` is in the query string and `perfdocs_doc` is not, the request is ours. Every answer defines `DONOTCACHEPAGE` and sends `Cache-Control: private, no-cache`, as F2's. It is decided by the first matching line:
+
+| # | Condition | Answer |
+| --- | --- | --- |
+| 1 | the method is not GET or HEAD | 405 with `Allow: GET, HEAD` |
+| 2 | the list is empty, has more than 10 ids, or an id is not a whole number above 0 (duplicates are dropped first) | 404 |
+| 3 | any id fails F2's lines 2, 3, 6b and 7 for this requester, or is expired (F13) and the requester is not a manager, or is not a published document, or `v` is in the address | 404, the same for all: one refused document refuses the whole zip, so the answer never says which |
+| 4 | any document's access is not `public` and the requester is not logged in | 302 to `wp_login_url( <this address> )` |
+| 5 | any current version's file is not in the store or can't be read | 404; each such version is entered in the missing list and the event log as F2's line 8 does |
+| 6 | the files together are larger than the limit (500 MB; filter `perfdocs_zip_max_bytes`, moved to between 1 MB and 1,000 MB) | 404 |
+| 7 | otherwise | 200 with the zip (HEAD: the headers only) |
+
+(Line 3 is checked before line 4 for every document, so a logged-out visitor learns nothing about a document that is a draft; F2's line 6 rule, that a logged-out requester may learn that a `members` document exists at an id, is the one thing line 4 keeps.)
+
+*The zip.* Written by plain PHP, with no `ZipArchive` and no library, in the "stored" method (no compression), so no temporary file is made and no memory grows with the files: for each document in the order requested, the current version's file under its cleaned `file_name` (a second file of the same name becomes `name (2).ext`, then `(3)`), with the UTF-8 name flag set. Each file's CRC-32 is read in one pass (`hash_file('crc32b')`) before its bytes are sent in 64 KB chunks, so the whole length is known and `Content-Length` is exact. The limit of line 6 keeps the whole zip under 4 GB, so ZIP64 is never needed. Headers: `Content-Type: application/zip`, `Content-Disposition: attachment; filename="documents.zip"`, `X-Content-Type-Options: nosniff`, `X-Robots-Tag: noindex`, `Accept-Ranges: none`, and no `ETag`; a `Range` header is ignored. A file that changes size between the checksum and the sending breaks the zip (the connection is closed short); that is a known limit. No header or entry name carries a stored name.
+
+*Counting:* each document's current version is counted once, by `Counter`'s rules (a manager, HEAD or a crawler is not counted; the filter `perfdocs_count_download` is asked per version), by one UPDATE per version before the body is sent. `perfdocs_downloaded` fires once per counted version.
+
+| State | Shown |
+| --- | --- |
+| `zip` is `1` and nothing is ticked and the button is pressed | the request answers line 2's 404 page; the script-free form also has "Tick at least one document." as the button's `title`; with JavaScript the button is disabled until one is ticked |
+| More than 10 are ticked | with JavaScript the 11th box can't be ticked and a line says "Up to 10 documents at a time."; without it, line 2's 404 |
+| The zip is refused by line 3 | "This document is not available." (F2's page) |
+
+- [ ] Given three public documents are ticked and the button is pressed, when the request is made, then 200 `application/zip`, `Content-Length` equals the bytes received, the zip lists the three `file_name`s, each entry's CRC-32 and bytes match the stored files, and each version's count rose by 1.
+- [ ] Given two documents with the same file name, then the second entry is `name (2).ext`.
+- [ ] Given one of three documents is a draft, a trashed one, an expired one, or a `roles` one the requester lacks, then the whole answer is 404 and no count changed; given a logged-out request that includes a `members` document, then 302 to the login address.
+- [ ] Given 11 ids, an id `0`, an id of another post type, and a `v` in the address, then each answers 404.
+- [ ] Given files together over the limit (the lab lowers it to 1 MB), then 404.
+- [ ] Given a HEAD request, then the headers only and no count; given a POST, 405; given a crawler's user agent, the zip and no count.
+- [ ] Given a 400 MB total under PHP's 64 MB memory limit (nightly), then the zip is sent whole and the request's peak memory stays under 8 MB.
+- [ ] Given a file removed from the store by hand, then 404, one `file_missing` failure for it, and the missing list holds it once.
+- [ ] Given the leak test of Must never 1 over the zip's headers and entry names, then it passes.
+
+**F12 Resumable downloads (`Range`).** Code: `Front\Download`, `Counter`. F2 ignored `Range` and said `Accept-Ranges: none`. In v0.2 the file answer of F2's line 10 supports one byte range, so a browser or download tool can resume an interrupted download. Everything else in F2 (lines 1 to 9, the headers, `nosniff`, `Content-Disposition`, the `ETag`) is unchanged.
+
+| Request | Answer |
+| --- | --- |
+| no `Range` header, or one that is not a `bytes=` range | 200 and the whole file, as F2; `Accept-Ranges: bytes` |
+| `Range: bytes=<a>-<b>`, `bytes=<a>-` or `bytes=-<n>` that lies at least partly inside the file | 206 with `Content-Range: bytes <a>-<b>/<size>`, `Content-Length` of the part, the part streamed in 64 KB chunks (a `b` past the end is cut to the end) |
+| a range that starts at or after the end of the file, or `bytes=-0` | 416 with `Content-Range: bytes */<size>`, no body |
+| more than one range (`bytes=0-9,20-29`) | ignored; 200 with the whole file |
+| `If-Range` that does not equal the `ETag` | the `Range` is ignored; 200 with the whole file |
+
+*Counting.* A request counts (by `Counter`'s other rules, F2) when it has no `Range` header, or its range starts at byte 0, or it asks for the last `n` bytes with `n` at least the file's size; so a resumed download (a range that starts later) adds nothing and the first request of a download adds 1. A 416 is not counted. The `ETag` and the 304 (line 9) come first, as before. The headers `X-Robots-Tag` and `Content-Disposition` are the same on 206. The zip (F11) ignores `Range`.
+
+- [ ] Given a file of 1,000 bytes, when `Range: bytes=0-99` is requested, then 206, `Content-Range: bytes 0-99/1000`, 100 bytes of the file, and the count rose by 1; when `bytes=500-` is requested, then 206 with the last 500 bytes and the count unchanged.
+- [ ] Given `bytes=-200`, then the last 200 bytes; given `bytes=900-5000`, then bytes 900 to 999; given `bytes=1000-` and `bytes=-0`, then 416 with `Content-Range: bytes */1000`, nothing counted.
+- [ ] Given `bytes=0-9,20-29`, then 200 and the whole file; given `If-Range` with a wrong `ETag`, then 200 and the whole file.
+- [ ] Given the `ETag` in `If-None-Match` and a `Range`, then 304, as F2's line 9.
+- [ ] Given a draft, a `members` document and a `roles` document, then each refusal of F2 is the same with a `Range` header (404, 302, 404) and no part of the file is sent.
+- [ ] Given the 128 MB file and `Range: bytes=100000000-`, then 206 with the right bytes under PHP's 64 MB memory limit.
+- [ ] Given every 206 and 416, then no header or body holds a stored name.
+
+**F13 End date (expiry).** Code: `Expiry` (the one rule: is this document expired today), `Admin\DocumentEditor`, `Admin\EditorBoxes`, `Front\Query`, `Front\Download`, `Status`, `Cli`. In the Document box, a field "Available until" (a date, empty by default: no end). It is stored as meta `_perfdocs_expires` (`YYYY-MM-DD`), absent when empty. The last day is included: a document is *expired* from the start of the next day in the site's time zone (`wp_date()`). An expired document stays published and keeps its versions, files and counts (Must never 4: nothing is deleted); it is only not available to visitors.
+
+*Where it applies.* `Front\Query` leaves expired documents out, with one meta clause that accepts "no `_perfdocs_expires`" or "a date that is today or later", and the document counts of the folders (F7), the view (F10) and the zip (F11) use the same query. **F2 gets one line, between its lines 3 and 4:** *3b. the document is expired and the requester is not a manager: 404.* A manager still gets the file (and the counts do not change, as for any manager). A saved date that is not a real date is dropped with "That end date isn't a real date." A date in the past is allowed and saved with "This date has passed: visitors can't download this document." in the box.
+
+*What the owner sees.* The document list gets the value in a column "Available until" ("No end", the date, or "Expired <date>"); the edit box shows the same. The screen's Documents counts add "<n> expired" when there are any (published and past the date). The status header's lines are unchanged. Diagnostics adds the number of expired documents. WP-CLI: `wp performant-docs expiry <id> --date=<YYYY-MM-DD>` sets it, `wp performant-docs expiry <id> --clear` removes it; `add` takes `--expires=<YYYY-MM-DD>`; `list` gets one more column, `expires`, at the end. An unreal `--date`, `--expires` or an `<id>` that is not a document exits 2.
+
+*Page caches.* A page cache may keep a library page that still lists a document after its end date, until the cache expires. The link itself then answers 404, which no cache stores (F2). This is a known limit; the readme says so.
+
+| State | Shown |
+| --- | --- |
+| Empty | the box shows "No end date"; the list column says "No end" |
+| Date passed | "Expired <date>" in the list and the box, and the notice at save |
+| Not a real date | cleared, with the message above |
+| Not a manager | the field is not shown; a crafted save of `_perfdocs_expires` by a non-manager is ignored (the capability is checked as for every save) |
+
+- [ ] Given a published public document with "Available until" yesterday, when a logged-out visitor requests its stable link, then 404 "This document is not available."; when an administrator does, then 200 and no count; the document is still `publish` and all its files are in the store.
+- [ ] Given today's date as the end date, then the document is still available all day and is expired at the start of the next day in the site's time zone (the lab sets the document's date to yesterday and tomorrow, so no test depends on the clock).
+- [ ] Given an expired document and a logged-out visitor, then it is not in the library page's HTML, not in the folder counts, not in the zip and not in the view; given a manager, the owner's screen still lists it with "Expired <date>".
+- [ ] Given the end date is cleared, then the document is listed and served again, and the stable link never changed (Must never 5).
+- [ ] Given `2026-02-30` or `tomorrow`, then the date is dropped with the message.
+- [ ] Given a subscriber's crafted save of `_perfdocs_expires`, then nothing changes.
+- [ ] Given `wp performant-docs expiry 123 --date=2027-01-31`, then it is set and exit 0; given `--date=2027-13-01` or an unknown id, exit 2 and nothing changed; given `--clear`, it is removed.
+- [ ] Given a document with no `_perfdocs_expires` meta (every v0.1 document), then it is listed and served exactly as in v0.1 and no migration ran (§14).
+
+**F14 Extra details (custom fields).** Code: `ExtraDetails` (clean, read and write the pairs), `Admin\DocumentEditor`, `Admin\EditorBoxes`, `Documents`, `Front\LibraryTable`, `Front\LibraryCards`, `Front\Detail`, `Importer`. Each document can hold up to 5 *details*: a name (40 characters) and a value (200 characters), both plain text with tags stripped; longer text is cut when saved, as a label is (F1). They are stored in one meta, `_perfdocs_extra`, as JSON; they hold no personal data (they are what the owner types about a document: "Part number", "AB-1234"). The Document box has 5 rows of two fields, headed "Extra details"; a row with an empty name or an empty value is dropped; two rows with the same name (any letter case) keep the first.
+
+*Where they show.* A column `details` for the table (the five of F4 plus this one; the default `columns` stays the five of F5, so nothing changes for a v0.1 page), the card content `details` (F7) and the document's view (F10): each pair as "Name: value", escaped, one per line, the names in the order saved. They are part of the search text: `Documents` rewrites the excerpt after every save to the file name, a space, the label and then each detail's value, each after a space; a document with no details has the excerpt of F1, unchanged, so a v0.1 test is unaffected. The values are never used as a path, a header or a link.
+
+| State | Shown |
+| --- | --- |
+| No details on any listed document of a table | the `details` column is left out of the table and the cards |
+| A document with none, in a list that has the column | an empty cell (left out of its card) |
+| More than 5 rows, or a crafted save with more | the first 5 are kept |
+
+- [ ] Given a document with the details "Part number: AB-1234" and "Pressure: 10 bar" and `columns="details"`, then its row shows both pairs, one per line, and a document with none shows an empty cell.
+- [ ] Given a search for "10 bar", then that document is listed; given a search for "Pressure", then it is not (names are not searched; only values are).
+- [ ] Given a name `<b>x</b>` and a value `<script>`, then they are stored with tags stripped and printed escaped.
+- [ ] Given a name of 60 characters and a value of 300, then they are cut to 40 and 200.
+- [ ] Given 7 rows are posted, then 5 are kept; given two rows named "Part" and "part", then the first is kept.
+- [ ] Given a document with no details, then its excerpt is exactly what F1 writes.
+- [ ] Given a detail's value is a 32-hexadecimal string, then it is stored and shown (it is not a stored name; Must never 1's test searches the stored names of the store only).
+
+**F15 Import: a CSV file and the Media Library.** Code: `Importer` (one row or one attachment to a document, through `Documents` and `Upload`), `Admin\MediaImport` (the part of our screen and its action), `Cli`. Both ways copy files; neither deletes, moves or changes the original, and neither asks anything of another host (Must never 8).
+
+*CSV, from the command line.* `wp performant-docs import <csv> [--dry-run] [--publish]`. A person at the shell counts as the owner. The CSV is UTF-8 with a header row; at most 500 rows (more is refused whole, exit 2, so the work is bounded, Must never 7); a field may be quoted. Columns, in any order: `file` (required), `title`, `description`, `categories` and `types` (slugs separated by `|`), `access` (`public`, `members`, `roles`), `roles` (slugs separated by `|`), `expires` (`YYYY-MM-DD`), `label`, `date` (`YYYY-MM-DD`), `note`, `publish` (`1` or `0`), and up to 5 columns named `detail:<name>`. An unknown column is ignored with a warning. One row makes one document, with F1's checks 3 to 5 and 9 and the document cap, as `add` does. The `file` is a path *relative to the CSV's own folder*: an absolute path, a path with `..`, or one that, after `realpath()`, is not inside that folder, is refused for that row ("The file is outside the import folder."). A category, type or role slug that doesn't exist, an unreal date and an unknown `access` refuse that row (terms are never created, as for `add`). The title defaults to F3's rule. `--publish` publishes every row that has no `publish` value. Each row is done on its own: a refused row is printed with its line number and message and the others are still added. `--dry-run` runs every check, adds nothing and prints what would happen. Running the same CSV twice adds the documents twice (a known limit; the output says "<a> added" so the owner sees it).
+
+*The Media Library, on our screen.* A section "Import from the Media Library" on our screen (F6), below "Add several at once". It lists the Media Library's attachments whose extension is in the allowed list (F1), newest first, 20 a page, with a search box (WordPress's own attachment search), each with a checkbox, its title, extension and size. "Copy to the library" (a POST to `admin-post.php`, action `perfdocs_import_media`, nonce `perfdocs_import_media`; capability and nonce as every action) takes up to 20 ticked attachments, the category and type checkboxes, "Who can download" (with roles, F9) and "Publish them now", as F3; one document per attachment, done in that request, with the title from the attachment's title, the description from its description (tags stripped, cut to 1,000), version 1 labelled "1" and today's date. Each file is read from `get_attached_file()`, and refused unless its real path is inside the uploads folder and not inside our store ("This file isn't in the uploads folder."); then F1's checks 3 to 5 and 9 and the cap apply. The screen says "<a> added, <r> refused." with each refused file and its message, as F3. It says, above the list: "Files are copied. The original stays in the Media Library, where anyone who knows its address can still open it. Delete it there once you've checked the copy." WP-CLI: `wp performant-docs import-media <attachment-id>... [--category=<slugs>] [--type=<slugs>] [--access=<public|members|roles>] [--role=<slugs>] [--publish]`, with the same checks and exit codes as `add` (an id that is not an attachment, or an unknown slug, exits 2).
+
+| State | Shown |
+| --- | --- |
+| The Media Library has no attachment of an allowed type | "No files in the Media Library can be imported." and no form |
+| A search matches nothing | "No files match." |
+| More than 20 ticked (a crafted request) | nothing imported; "Choose up to 20 files at a time." |
+| Nothing ticked | "Tick at least one file." |
+| A subscriber, or a logged-out request, or no nonce | 403, nothing added (as F3) |
+| CSV unreadable, or no `file` column, or over 500 rows | exit 2, nothing added |
+
+- [ ] Given a CSV with three rows (a PDF with title, description, category "Pumps", type "Manual", access `members`; a `.docx` with `expires=2027-01-31`; a `notes.php`), when `wp performant-docs import list.csv` runs, then two documents are added as drafts with those values and one `current` version each, `notes.php` is refused with message 4 and its line number, and the exit code is 1.
+- [ ] Given `--dry-run`, then nothing is added and the output lists what would be.
+- [ ] Given a `file` of `../secret.pdf`, `/etc/passwd`, or a symlink that leaves the folder, then that row is refused with "The file is outside the import folder." and nothing is copied.
+- [ ] Given a `categories` slug that doesn't exist, an unreal date, or `access=roles` with no `roles`, then that row is refused and the others are added.
+- [ ] Given 501 rows, or a file with no `file` column, then exit 2 and nothing is added.
+- [ ] Given a CSV with `detail:Part number` and `detail:Pressure`, then the document has both details (F14); given six `detail:` columns, then the sixth is ignored with a warning.
+- [ ] Given three attachments (a PDF, a `.docx`, a `.svg`) ticked on our screen with "Pumps" and "Publish them now" ticked, then two documents are published in "Pumps", the `.svg` is refused with message 4, the attachments are unchanged and still in the Media Library, and the screen says "2 added, 1 refused."
+- [ ] Given an attachment whose file is outside the uploads folder (the lab points one there), then it is refused with "This file isn't in the uploads folder."
+- [ ] Given 21 ticked ids in a crafted request, then nothing is imported and the message is shown; given a subscriber, a logged-out request, or no nonce, then 403 and nothing is added.
+- [ ] Given the 2,000-document cap, then a row or an attachment past it is refused with the cap message.
+- [ ] Given every import, then no request to any host was made, the store holds only `<32 hex>.bin` files and the two guard files, and the leak test of Must never 1 passes over the screen and the command's output.
+
 ## 9. Design
 
 - **Components** (22, one job each; CORE excluded): `DocumentType` (post type, taxonomies, meta registration and sanitising, capability mapping), `Versions` (the table: read, insert, change state, counts), `Store` (the folder: create it with its guard files, write, open, delete, list), `Upload` (check one uploaded or local file), `Documents` (add a version, make current, remove a file, delete a document's files; keeps the excerpt and date meta in step), `Admin\DocumentEditor` (the save, the publishing rules, the version actions, the list columns), `Admin\EditorBoxes` (the two meta boxes' HTML, the inline CSS and Copy script), `Admin\BulkAdd` (the form and its handler), `Front\Download` (the stable-link request), `Counter` (the counting rule and the count), `Front\Query` (the documents a visitor gets), `Front\Library` (the form, page links and states), `Front\LibraryTable` (the table and its link), `Front\Embed` (the block and the two shortcodes; enqueues assets), `assets/library.js` (fetch and swap the results), `ProtectionCheck` (the probe), `Jobs` (the `CleanupJob` definition on CORE C5), `Admin\Screen` (the one screen and its `admin-post.php` actions), `Status` (header, Site Health, diagnostics content), `Rest` (the two routes), `Cli`, `Lifecycle` (activation, migrations, per-site set-up, uninstall, privacy text). `assets/library.css` belongs to `Front\Library`.
+- **Added in v0.2** (the v0.1 list above does not change; 22 components in v0.1, 30 with these). New components, one job each: `Access` (the one rule for who may have a document: public, logged in, chosen roles; F9), `Expiry` (whether a document has expired today; F13), `ExtraDetails` (clean, read and write a document's extra details; F14), `Front\LibraryCards` (the card grid and the folders; F7), `Front\Detail` (a document's own view and its preview; F10), `Front\ZipDownload` (the zip request and its writer; F11), `Importer` (one CSV row or one attachment into a document; F15) and `Admin\MediaImport` (the Media Library section of our screen and its action; F15). Changed components: `Front\Download` (the `Range` answers and F2's lines 3b and 6b), `Counter` (the range rule), `Front\Query` (access by role, expiry, the visitor's page size, folder counts), `Front\Library` and `Front\LibraryTable` (the layout switch, the zip checkboxes, the links to the view), `Front\Embed` (the new settings), `assets/library.js` and `assets/library.css`, `Admin\DocumentEditor` and `Admin\EditorBoxes` (access by role, the end date, the extra details), `Admin\BulkAdd` (the roles choice), `Admin\Screen` (the Media Library section), `Status` (the new diagnostics lines), `Rest` (the new parameters) and `Cli` (the new commands). CORE: no new part is used, and no third-party library is bundled.
+- **Data added in v0.2.** Nothing new is created, so no migration runs and uninstall is unchanged: every item is post meta of a document, which uninstall already deletes with the document (and "Keep data" already keeps).
+
+| Stored data | Where stored | Default | Removed on uninstall? |
+| --- | --- | --- | --- |
+| Access by role | meta `_perfdocs_access` = `roles`, and one meta row `_perfdocs_role` per chosen role slug | none | yes unless "Keep data" (with the document) |
+| End date | meta `_perfdocs_expires`, `YYYY-MM-DD`, absent when there is none | absent | yes unless "Keep data" (with the document) |
+| Extra details | meta `_perfdocs_extra`, JSON, 5 pairs at most | absent | yes unless "Keep data" (with the document) |
+
+There are still no cookies, no user meta, no new option and no new table. The visitor's page size (F8), the layout, the view and the zip's selection live in the address only.
+- **REST, v0.2.** `GET /documents` takes the new values `per` (a whole number; one of the select's values), `layout`, `grid_columns`, `card`, `detail`, `zip`, `per_page_choice` (the block's settings, like `columns`), and returns the same `html`, `total` and `pages`. A bad value gets the same 400 `perfdocs_bad_request` naming it: `per` outside 10 to 100, an unknown `layout` or card item, `grid_columns` that is not a whole number. `GET /status` adds `expired` (a count). There is no new route; the zip and the view are page requests.
+- **Admin actions, v0.2.** One more, with the same rules (capability, own nonce, 403 for both failures, the `nopriv` twin giving the same 403): `perfdocs_import_media`, nonce `perfdocs_import_media`, F15. `perfdocs_bulk_add` takes the roles choice in its body, as it takes the access choice.
+- **Hooks for developers, v0.2.** Filters: `perfdocs_zip_max_bytes( int $bytes )` (F11; moved to between 1 MB and 1,000 MB). `perfdocs_row_link` (F4) is also used by the cards. Actions: `perfdocs_downloaded` also fires once per counted version of a zip. `perfdocs_labels` covers every new front-end string.
+- **Diagnostics, v0.2** (Copy diagnostics and Site Health): documents by access now include `roles`; the number of expired documents; the number of documents with an end date; the zip limit in force. No role slug, title or file name is included.
+- **Component → flows map, v0.2.**
+
+| Component (path) | Flows (§8) | Roles |
+| --- | --- | --- |
+| `src/Access.php`, `src/Expiry.php`, `src/ExtraDetails.php` | F9, F13, F14 (and every flow that lists or serves) | administrator, editor, subscriber, logged-out visitor |
+| `src/Front/LibraryCards.php` | F7 | logged-out visitor, subscriber |
+| `src/Front/Detail.php` | F10 | logged-out visitor, subscriber |
+| `src/Front/ZipDownload.php` | F11 | logged-out visitor, subscriber, administrator |
+| `src/Importer.php`, `src/Admin/MediaImport.php` | F15 | administrator, shell user, subscriber (refused) |
 - **CORE:** C1, C3, C4, C5, C6, C8, C12, C13. C2 is not used: there are no settings. C7 is not used: the only request is the folder check's, to the site itself. Until the shared CORE package exists, the CORE parts this repo uses are built under `src/Core/` (namespace `Performant\DocumentLibrary\Core`), as CORE.md's Packaging section describes, so the folder can be swapped for the extracted package later. `Core\Events` (C6) is the first: `record`, `failure`, `recent`, `clear`; one option `perfdocs_events`, not autoloaded; 30 days and 1,000 entries; a context holds only integers and short plain strings (lowercase, no 32 hexadecimal characters in a row), anything else is stored as `dropped`. `Core\Diagnostics` (C8) is the second: `environment`, `events`, `text`, `render`; the plugin's own lines are in `DiagnosticFields` (reached through `Status::diagnostics()`), shown on the screen and in Site Health → Info. No third-party library is bundled.
 - **Files.** The store is `<uploads>/performant-document-library/`, created on activation with two guard files: an `index.php` (empty apart from a comment) and an `.htaccess` that denies all requests (`Require all denied` inside `<IfModule mod_authz_core.c>`, and `Deny from all` inside `<IfModule !mod_authz_core.c>`). `Store` creates the folder again, and rewrites either guard file when it is missing, on every upload, every visit to our screen and every `CleanupJob` run. Every version's file is `<32 hexadecimal characters>.bin`; the only other files of ours are the two guard files and, for the length of one folder check, a probe (`probe-<32 hexadecimal characters>.txt`). No path is ever built from user input: the stored name comes from the row.
 - **Data.**
@@ -477,6 +755,20 @@ Saving a document, with or without a file, is WordPress's own post save, with it
 
 The small fixture is the 12 documents of §12; the large one is 2,000 published public documents with 3 versions each (6,000 rows, each file a few bytes).
 
+
+**Budgets, v0.2.** The rows above hold unchanged for a page that uses none of the new settings. The new ones:
+
+| Context | Budget | How measured |
+| --- | --- | --- |
+| A page with the library using the grid layout, the visitor's page size, access by role, expiry or extra details | still 10 queries of ours or fewer, whatever the number of rows; `library.js` and `library.css` each 4 KB or less gzipped (the v0.1 limit of 3 KB holds for a page that uses none of them, which loads the same files, so the 4 KB is the new ceiling of both); no request to another host | the small fixture and the v0.2 fixture on every PR; 25 and 100 rows nightly |
+| A page with the folders layout | 12 queries of ours or fewer: the list's, and two for the folder counts (one read of at most 2,000 ids, one of their terms) | the same, and the large fixture nightly |
+| A document's view (F10) | 8 queries of ours or fewer; no script | a test on that page |
+| The zip request (F11), 10 documents | 14 queries of ours or fewer (the posts and their meta in one query each, the versions in one, one UPDATE per counted version); a 400 MB total is sent with PHP's memory limit at 64 MB and peak memory under 8 MB (nightly) | a test on that request; the nightly large-file test |
+| A `Range` request (F12) | the same 4 queries of ours as the whole-file request; the file is read from the range's start only | a test on that request |
+| Our screen with the Media Library section | 14 queries of ours or fewer (one `WP_Query` of 20 attachments and its meta); under 300 ms (nightly) | large product fixture, with 2,000 attachments |
+| `wp performant-docs import`, 500 rows | one row at a time; memory does not grow with the number of rows | a CLI test with 500 rows |
+| Any request without `perfdocs_doc` or `perfdocs_zip` | the download handler adds 0 queries and reads no file | the same check as v0.1 |
+
 ## 11. Compatibility
 
 - Versions: the `PRODUCTION_PROFILE.md` floors and matrix.
@@ -517,6 +809,28 @@ The large fixture is in §10.
 
 Edge cases to test, each with its expected result: an upload whose name is `..\..\x/plan.pdf` (the row's `file_name` is `plan.pdf`); two uploads in the same second (two different stored names); a title containing `<script>` (printed escaped in the table and the link's label); a category renamed (the next page render shows the new name); a parent category chosen (its children's documents are listed); a document whose only version is current (no "Remove file" action is offered); "Make current" on a version whose file is missing (refused with its message); a site installed in a subdirectory (the stable link uses the home URL and works); the 2,001st document (refused with the cap message), also when 10 of the 2,000 are in the trash; a `per_page` of 5 on the shortcode with the large fixture (10 rows a page); the plugin deactivated (the block prints nothing, a shortcode prints its own text, and a stable link shows the site's front page, as WordPress does for any unknown value in the address; the readme says so); the job runner on Action Scheduler and on plain WP-Cron.
 
+
+**Tests for v0.2.** The v0.1 lab and fixture above stay as they are, and the v0.1 tests use the v0.1 fixture alone. The v0.2 fixture `tests/fixtures/documents-v02` is made on top of it by its own helper and adds: 1 published document with access `roles` for the role `editor`, in "Valves"; 1 published public document whose end date is yesterday; 1 published public document whose end date is tomorrow, with the extra details "Part number: AB-1234" and "Pressure: 10 bar"; and 3 Media Library attachments (a PDF, a `.docx`, a `.svg`) plus 1 attachment whose file is outside the uploads folder. Three users: a subscriber, an editor and an administrator. The lab adds a way to set a document's end date relative to today (so no test depends on the clock) and to set `perfdocs_zip_max_bytes`. Two new fixtures in the large set: one 400 MB file for the zip test, and the 128 MB file of v0.1 for `Range`.
+
+| Flow | Test (type, file) | Passes when |
+| --- | --- | --- |
+| F7 | PHPUnit `LibraryCardsTest`; Playwright `layouts.spec` | every F7 criterion, with and without JavaScript; axe-core clean |
+| F8 | PHPUnit `QueryTest`; Playwright `library.spec` | every F8 criterion; no cookie, no storage, no database write |
+| F9, Must never 2 | PHPUnit `AccessTest`, `DownloadTest`, `QueryTest`; Playwright `roles.spec` | every F9 criterion as logged-out, subscriber, editor and administrator; a table test for the rule (the five rows of F9's table, and F2's lines 6 and 6b) |
+| F10 | PHPUnit `DetailTest`; Playwright `detail.spec` | every F10 criterion; the "not available" words are identical for every reason |
+| F11, Must never 2 and 7 | PHPUnit `ZipDownloadTest`; Playwright `zip.spec`; nightly large-file | every F11 line and criterion; a refused document refuses the whole zip; the zip opens and every CRC-32 matches; the 400 MB zip under a 64 MB limit |
+| F12 | PHPUnit `RangeTest`; Playwright `download.spec`; nightly large-file | every F12 row; the counts; 206 under a 64 MB limit |
+| F13 | PHPUnit `ExpiryTest`, `QueryTest`, `CliTest`; Playwright `expiry.spec` | every F13 criterion; a v0.1 document with no end date behaves as before |
+| F14 | PHPUnit `ExtraDetailsTest`, `QueryTest` | every F14 criterion; the excerpt of a document without details is F1's |
+| F15 | PHPUnit `ImporterTest`, `CliTest`; Playwright `media-import.spec` | every F15 criterion; path escapes refused; no outside request |
+| Must never 1 | `leak.spec` extended to every new answer | no stored name in any answer of F9 to F15, the zip's entry names included |
+| Must never 3 | `privacy.spec` extended | after the new flows, the only database change is `downloads` rising; no cookie, no browser storage; no new table, option or user meta |
+| Must never 7 | large fixture, nightly | every §10 v0.2 budget; the zip, folder counts and imports stay bounded |
+| Must never 8 | the outbound check | no request in any v0.2 flow |
+| §14 | upgrade and uninstall suites | upgrading from v0.1 runs no migration and keeps every document, listed and served as before; uninstall's leftover scan is empty with the new meta in place |
+
+Edge cases to test, each with its expected result: a `members` v0.1 document is still `members` after the upgrade; a document set to "Chosen roles" and then the plugin downgraded to v0.1 is treated as `members`; the zip with the same document ticked twice (once); the zip's file name for a `file_name` of `Übersicht – Größen "v2".pdf` (UTF-8 flag, name kept); a `Range` header with a negative number or letters (ignored, whole file); a folder whose only documents are expired (not shown); `layout="folders"` with `categories` set to a child category (that child is the top level of the block); `dl_doc` and `dl_cat` together (the view wins); an end date on a document in the trash (kept, and the trash behaviour of F1 is unchanged); an import CSV with a byte-order mark, with Windows line endings, and with a quoted comma.
+
 ## 13. Privacy, security and outside connections
 
 - **Requests to other hosts: none, ever.** No font, script, map, CDN or service; nothing is sent to us. The readme's "External services" section says there are none.
@@ -528,6 +842,7 @@ Edge cases to test, each with its expected result: an upload whose name is `..\.
   - `inline` is limited to PDFs and raster images and always sent with `nosniff`, so an uploaded file can't run as a page on the site's address.
   - The public REST route and the stable link are read-only apart from the count, and take only numbers, a search string of 100 characters at most and values from fixed lists.
   - Titles, descriptions, labels and file names are escaped wherever they are printed.
+- **v0.2 and privacy.** The new flows add no personal data: access by role reads the visitor's WordPress roles and writes nothing; the visitor's page size, layout, view and zip selection are in the address only; the zip counts as downloads do (Must never 3); extra details are what the owner types about a document. No cookie, no browser storage, no outside request is added, and the privacy-policy text of CORE C13 is unchanged. The zip and the `Range` answers go through the same checks as F2. The import commands read files only from the CSV's own folder (resolved, and refused if outside it) or from the Media Library inside the uploads folder, and never run or interpret them (Must never 6). The one new thing a reader should know is in the readme: a Media Library original stays reachable at its own address after it is copied (F15).
 
 ## 14. Install, upgrade, deactivate, uninstall
 
@@ -536,11 +851,15 @@ Edge cases to test, each with its expected result: an upload whose name is `..\.
 - **Deactivate:** unschedules `CleanupJob`. Keeps every document, version and file. While the plugin is off, the block prints nothing, a shortcode prints its own text, and a stable link shows the site's front page (the readme says so); the files are still protected by their folder and names.
 - **Uninstall:** first reads `perfdocs_keep_data`; when that read returns a database error, uninstall deletes nothing and stops (Must never 4). Otherwise it deletes the documents (posts and meta), the terms of both taxonomies, the versions table, the store folder and everything in it (other files someone put there included), every option and transient, and the scheduled job. With "Keep documents and files when the plugin is deleted" ticked, the documents, terms, table, files, event log, `perfdocs_db_version` and `perfdocs_keep_data` stay, and reinstalling brings the library back as it was. *The one exception to STANDARDS N8:* uninstall runs in one request and can't be resumed, because WordPress runs `uninstall.php` once and the plugin's code is gone afterwards, so there is no later run to resume in. It deletes files document by document and raises its time limit with `set_time_limit(0)` where the host allows; the readme names the folder, so an owner can remove anything a cut-short uninstall left.
 - **Multisite:** as §11; uninstall walks the sites 100 at a time.
+- **v0.2 upgrade:** no migration. Every v0.2 value is post meta that is absent on a v0.1 document, and absent means what v0.1 meant (no end date, no extra details, access as stored). `perfdocs_db_version` is not changed by v0.2. Uninstall and "Keep data" are unchanged (§9, Data added in v0.2).
 
 ## 15. Open questions
 
 1. **The exact NGINX rule shown for the `open` state** was not tested: the dev environment is Apache. The intended form is a `location` block matching `/performant-document-library/` under the uploads folder with `deny all;`, covering multisite's per-site uploads folders. *Written with the folder-check issue (milestone 3); it is confirmed by hand on an NGINX host at release (QUALITY.md §7).* **Recorded (folder-check issue):** the rule shown is `location ~* ^<uploads URL path, regex-quoted>/(sites/[0-9]+/)?performant-document-library/ { deny all; }`, anchored to the uploads path so it never matches the plugin's own `assets/` address. Still to be confirmed by hand.
 2. **Streaming under each test stack.** Whether closing output buffers and switching off `zlib.output_compression` is enough for `readfile()` to stream on the three matrix stacks, without a proxy or PHP buffering the whole file, is confirmed by the nightly 128 MB test. *The developer, in the first stable-link issue (milestone 1); if a stack buffers, the fix is recorded here.* **Recorded so far (stable-link issue):** `zlib.output_compression` is not switched off by the plugin, because the WordPress.org readiness rules forbid `ini_set()`; a host that compresses PHP output must exclude the stable link itself. The nightly test shows whether a stack needs that. `readfile()` is not used: PHP maps the whole file and writes it to the output layer in one call, so with an output buffer present memory grew with the file (an 8 MB file raised peak memory by about 15 MB in PHPUnit). The body is sent in 64 KB chunks after closing every output buffer; the same test then stays under 2 MB. The 128 MB file under a 64 MB limit on the three stacks is still the nightly test's to confirm. **Recorded (large-file test, #87):** on the dev stack `tests/e2e/large-file.spec.ts` passes: the whole 134,217,728 bytes arrive with the row's SHA-256 under `memory_limit` 64M, and the request's peak memory is 3,776,328 bytes (about 3.6 MB). The nightly matrix confirms the other two stacks.
+3. **The zip's limits, 10 documents and 500 MB, are starting values.** Nothing in SPEC.md or the research says what visitors need; they are bounded by Must never 7, and `perfdocs_zip_max_bytes` moves the second. *The developer, in the zip issue (milestone 7): keep them unless the nightly large-file test shows a stack that can't hold them; record the result here.*
+4. **The folders layout counts.** The counts of F7 read at most 2,000 listed ids, which fits the document cap; whether two queries are enough on the large fixture inside the 12-query budget is confirmed by the nightly run. *The developer, in the folders issue (milestone 6).*
+5. **A raster image's preview in the document's view (F10)** is requested through F2, so it is counted as a download; whether to leave it uncounted is the owner's question once the first users say what the counts are for. Until then it is counted, and the readme says so.
 
 ## 16. Sources
 
