@@ -7,7 +7,7 @@ import { clearSmallFixture, fixtureDocs, loadSmallFixture, makeSubscriber, remov
 
 // SPEC F6 (Must never 3, 8's neighbours): a subscriber and a logged-out request are refused by our screen, by every
 // admin-post.php action of SPEC §9, and by GET /status; nothing changes. An action not on main yet goes in FIXME with its issue.
-const ACTIONS = [ 'perfdocs_bulk_add', 'perfdocs_make_current', 'perfdocs_remove_version', 'perfdocs_check_protection', 'perfdocs_keep_data' ];
+const ACTIONS = [ 'perfdocs_bulk_add', 'perfdocs_make_current', 'perfdocs_remove_version', 'perfdocs_check_protection', 'perfdocs_keep_data', 'perfdocs_import_media' ];
 const FIXME: Record< string, string > = {};
 
 test.describe( 'Permissions (F6)', () => {
