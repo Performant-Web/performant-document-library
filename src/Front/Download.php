@@ -53,7 +53,7 @@ class Download {
 				'If-Range'      => $if_rng,
 			)
 		);
-		$counts = 200 === $answer->status || ( 206 === $answer->status && Counter::range_counts( array( $answer->offset, $answer->offset + $answer->length - 1 ), 0 ) );
+		$counts = 200 === $answer->status || ( 206 === $answer->status && Counter::range_counts( array( $answer->offset, $answer->offset + $answer->length - 1 ) ) );
 		if ( $counts && Counter::should_count( $method, $answer->is_manager, $agent, $answer->doc_id, $answer->version_id ) ) {
 			Counter::count( $answer->doc_id, $answer->version_id );
 		}

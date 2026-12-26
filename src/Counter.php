@@ -39,10 +39,9 @@ class Counter {
 	 * Whether a range request is the start of a download: no range, or one that starts at byte 0 (F12).
 	 *
 	 * @param array<int,int>|null $range [start, end], or null for the whole file.
-	 * @param int                 $size  The file's size.
 	 */
-	public static function range_counts( ?array $range, int $size ): bool {
-		unset( $size ); // Part of the rule's signature; a suffix reaching byte 0 is already [0, end].
+	public static function range_counts( ?array $range ): bool {
+		// A suffix range reaching byte 0 is already resolved to start at 0 by Download::range.
 		return null === $range || ( isset( $range[0] ) && 0 === $range[0] );
 	}
 
