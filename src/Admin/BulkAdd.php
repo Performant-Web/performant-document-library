@@ -217,7 +217,7 @@ class BulkAdd {
 			admin_url( 'admin-post.php' )
 		);
 		echo '<form id="perfdocs-bulk-add" method="post" enctype="multipart/form-data" action="' . esc_url( $action ) . '">';
-		echo '<p><input type="file" name="perfdocs_files[]" multiple required aria-describedby="perfdocs-bulk-limit"><br><span id="perfdocs-bulk-limit">';
+		echo '<p><input type="file" name="perfdocs_files[]" multiple required aria-label="' . esc_attr__( 'Files', 'performant-document-library' ) . '" aria-describedby="perfdocs-bulk-limit"><br><span id="perfdocs-bulk-limit">';
 		echo esc_html(
 			sprintf(
 				/* translators: 1: files at a time, 2: size of one file, such as 8 MB. */
