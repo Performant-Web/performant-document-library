@@ -73,23 +73,15 @@ class DiagnosticsTest extends WP_UnitTestCase {
 				'fields'      => 'ids',
 			)
 		);
-		// The registered meta's sanitizer does not know `roles` yet, so write the row directly.
-		// phpcs:disable WordPress.DB
-		$GLOBALS['wpdb']->update(
-			$GLOBALS['wpdb']->postmeta,
-			array( 'meta_value' => 'roles' ),
-			array(
-				'post_id'  => $ids[0],
-				'meta_key' => DocumentType::META_ACCESS,
-			)
-		);
-		// phpcs:enable WordPress.DB
+		update_post_meta( $ids[0], DocumentType::META_ACCESS, 'roles' );
+		add_post_meta( $ids[0], DocumentType::META_ROLE, 'editor' );
 		update_post_meta( $ids[0], DocumentType::META_EXPIRES, '2000-01-01' );
 		update_post_meta( $ids[1], DocumentType::META_EXPIRES, '2999-01-01' );
 		$fields = Status::diagnostics();
 		$this->assertStringEndsWith( '1 Chosen roles', $fields['Access'] );
 		$this->assertSame( '2', $fields['Documents with an end date'] );
 		$this->assertSame( '1', $fields['Expired documents'] );
+		$this->assertStringNotContainsString( 'editor', Diagnostics::text( $fields ), 'a role slug is not in the block' );
 	}
 
 	public function test_the_text_names_no_document_file_or_path() {
