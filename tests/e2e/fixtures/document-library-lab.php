@@ -9,7 +9,7 @@
  *   `/performant-document-library/probe-`: 200 with the probe file's own content, 403, or a transport error.
  * - rest_refuse_logged_out: true makes a logged-out request under `/performant-docs/` fail with 403.
  * - fail_query: a substring; a query on the versions table containing it becomes a query on a missing table.
- * - memory_limit: a PHP size such as '64M'; a stable-link request (its query has perfdocs_doc) runs under it. The
+ * - memory_limit: a PHP size such as '64M'; a stable-link or zip request (its query has perfdocs_doc or perfdocs_zip) runs under it. The
  *   request's answer carries X-Perfdocs-Lab-Memory-Limit, the limit in force, so the spec can check it.
  *
  * - zip_max_bytes: an integer; when set, the `perfdocs_zip_max_bytes` filter returns it (the zip's size limit, F11).
@@ -135,11 +135,11 @@ function perfdocs_lab_rest_dispatch( $result, $server, $request ) {
 }
 
 /**
- * Lower PHP's memory limit for a stable-link request, when the switch says so. Runs at mu-plugin load, before
- * init, so Front\Download runs under the limit (SPEC §10, §15.2). Test-only: tests/ never ships.
+ * Lower PHP's memory limit for a stable-link or zip request, when the switch says so. Runs at mu-plugin load, before
+ * init, so Front\Download and Front\ZipDownload run under the limit (SPEC §10, §15.2, §15.3). Test-only: tests/ never ships.
  */
 function perfdocs_lab_memory_limit(): void {
-	if ( ! isset( $_GET['perfdocs_doc'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( ! isset( $_GET['perfdocs_doc'] ) && ! isset( $_GET['perfdocs_zip'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		return;
 	}
 	$limit = (string) perfdocs_lab_switch( 'memory_limit' );
