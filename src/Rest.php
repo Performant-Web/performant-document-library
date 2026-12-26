@@ -209,7 +209,7 @@ class Rest {
 			}
 		}
 		foreach ( explode( ',', $text( 'card' ) ) as $item ) {
-			if ( isset( $params['card'] ) && ! in_array( trim( $item ), Query::CARD_ITEMS, true ) ) {
+			if ( isset( $params['card'] ) && '' !== trim( $item ) && ! in_array( trim( $item ), Query::CARD_ITEMS, true ) ) {
 				return 'card';
 			}
 		}
