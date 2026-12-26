@@ -261,8 +261,11 @@ class StatusTest extends WP_UnitTestCase {
 	public function test_screen_costs_twelve_queries_or_fewer() {
 		global $wpdb;
 		$this->doc( 'publish', 2 );
+		// An expired document, so the expired COUNT runs and its cost is inside the measured twelve.
+		$expired = $this->doc( 'publish' );
+		update_post_meta( $expired, DocumentType::META_EXPIRES, wp_date( 'Y-m-d', time() - DAY_IN_SECONDS ) );
 		list( $ours, $html ) = $this->render_counting_ours();
-		$this->assertLessThanOrEqual( 14, $ours );
+		$this->assertLessThanOrEqual( 12, $ours );
 		$this->assertStringContainsString( 'Add document', $html );
 	}
 

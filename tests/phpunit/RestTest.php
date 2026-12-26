@@ -239,6 +239,23 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 0, preg_match( '/[0-9a-f]{32}/', (string) wp_json_encode( $data ) ) );
 	}
 
+	public function test_status_counts_an_expired_published_document() {
+		perfdocs_fixture_small();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$yesterday = wp_date( 'Y-m-d', time() - DAY_IN_SECONDS );
+		foreach ( array( 'publish', 'draft' ) as $status ) {
+			$id = self::factory()->post->create(
+				array(
+					'post_type'   => DocumentType::POST_TYPE,
+					'post_status' => $status,
+				)
+			);
+			update_post_meta( $id, DocumentType::META_EXPIRES, $yesterday );
+		}
+		$data = $this->status()->get_data();
+		$this->assertSame( 1, $data['counts']['expired'] );
+	}
+
 	public function test_status_counts_downloads_and_missing() {
 		$ids = perfdocs_fixture_small();
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );

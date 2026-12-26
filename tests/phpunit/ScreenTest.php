@@ -11,6 +11,7 @@ namespace Performant\DocumentLibrary\Tests;
 
 use Performant\DocumentLibrary\Admin\DocumentEditor;
 use Performant\DocumentLibrary\Admin\Screen;
+use Performant\DocumentLibrary\DocumentType;
 use WP_UnitTestCase;
 
 /**
@@ -128,6 +129,41 @@ class ScreenTest extends WP_UnitTestCase {
 
 		update_option( 'perfdocs_keep_data', '0', false );
 		$this->assertStringNotContainsString( "checked='checked'", $foot() );
+	}
+
+	/**
+	 * The text of the Documents paragraph, as the screen prints it.
+	 */
+	private function documents_line(): string {
+		ob_start();
+		Screen::render();
+		$html = (string) ob_get_clean();
+		$this->assertSame( 1, preg_match( '#<h2>Documents</h2><p>(.*?)</p>#s', $html, $m ), 'the Documents section is there' );
+		return $m[1];
+	}
+
+	public function test_the_documents_line_adds_expired_only_for_published_documents_past_their_end_date() {
+		$yesterday = wp_date( 'Y-m-d', time() - DAY_IN_SECONDS );
+		$published = $this->doc_with_status( 'publish' );
+		update_post_meta( $published, DocumentType::META_EXPIRES, $yesterday );
+		$draft = $this->doc_with_status( 'draft' );
+		update_post_meta( $draft, DocumentType::META_EXPIRES, $yesterday );
+
+		$this->assertStringEndsWith( ', 1 expired.', $this->documents_line(), 'the draft does not count' );
+	}
+
+	public function test_the_documents_line_has_no_expired_text_when_none_is_expired() {
+		$this->doc_with_status( 'publish' );
+		$this->assertStringNotContainsString( 'expired', $this->documents_line() );
+	}
+
+	private function doc_with_status( string $status ): int {
+		return (int) self::factory()->post->create(
+			array(
+				'post_type'   => DocumentType::POST_TYPE,
+				'post_status' => $status,
+			)
+		);
 	}
 
 	public function test_the_screen_prints_the_diagnostics_textarea_and_copy_button() {
