@@ -145,4 +145,27 @@ class ImporterTest extends WP_UnitTestCase {
 		file_put_contents( $this->dir . '/in/x.csv', "title\nA\n" );
 		$this->assertNotSame( '', Importer::scan( $this->dir . '/in/x.csv' )['error'] );
 	}
+
+	public function test_an_attachment_at_the_cap_is_refused_with_the_cap_message() {
+		$ids = array();
+		foreach ( array( 'one', 'two' ) as $name ) {
+			$file = wp_upload_dir()['path'] . '/cap-' . $name . '.pdf';
+			wp_mkdir_p( dirname( $file ) );
+			copy( $this->dir . '/secret.pdf', $file );
+			$ids[] = self::factory()->attachment->create(
+				array(
+					'file'           => $file,
+					'post_mime_type' => 'application/pdf',
+				)
+			);
+		}
+		add_filter( 'perfdocs_max_documents', static fn() => 1 );
+		$this->assertIsInt( Importer::from_attachment( $ids[0], array(), 'public', array(), false ) );
+		$result = Importer::from_attachment( $ids[1], array(), 'public', array(), false );
+		$this->assertWPError( $result );
+		$this->assertSame( \Performant\DocumentLibrary\Documents::cap_error()->get_error_message(), $result->get_error_message() );
+		foreach ( $ids as $id ) {
+			wp_delete_post( $id, true );
+		}
+	}
 }

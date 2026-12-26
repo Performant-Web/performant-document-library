@@ -30,6 +30,7 @@ class Cli {
 		\WP_CLI::add_command( 'performant-docs protection', array( $cli, 'protection' ) );
 		\WP_CLI::add_command( 'performant-docs expiry', array( $cli, 'expiry' ) );
 		\WP_CLI::add_command( 'performant-docs import', array( $cli, 'import' ) );
+		\WP_CLI::add_command( 'performant-docs import-media', array( $cli, 'import_media' ) );
 	}
 
 	/**
@@ -49,6 +50,36 @@ class Cli {
 	 */
 	public function import( array $args, array $assoc ): void {
 		$this->finish( $this->run_import( $args, $assoc ) );
+	}
+
+	/**
+	 * Copies Media Library files into documents; the originals stay where they are.
+	 *
+	 * <attachment-id>...
+	 * : One or more attachment IDs.
+	 *
+	 * [--category=<slugs>]
+	 * : Category slugs, comma-separated.
+	 *
+	 * [--type=<slugs>]
+	 * : Document type slugs, comma-separated.
+	 *
+	 * [--access=<access>]
+	 * : public, members or roles.
+	 *
+	 * [--role=<slugs>]
+	 * : Role slugs, comma-separated; required with --access=roles.
+	 *
+	 * [--publish]
+	 * : Publish them.
+	 *
+	 * @subcommand import-media
+	 *
+	 * @param string[]             $args  Positional arguments.
+	 * @param array<string,string> $assoc Named arguments.
+	 */
+	public function import_media( array $args, array $assoc ): void {
+		$this->finish( $this->run_import_media( $args, $assoc ) );
 	}
 
 	/**
@@ -669,6 +700,55 @@ class Cli {
 			}
 		);
 		/* translators: 1: rows added, 2: rows refused. */
+		$lines[]           = sprintf( __( '%1$d added, %2$d refused.', 'performant-document-library' ), $added, count( $refused ) );
+		$result            = self::result( $refused ? 1 : 0, $lines );
+		$result['refused'] = $refused;
+		return $result;
+	}
+
+	/**
+	 * Media Library attachments into documents (F15).
+	 *
+	 * @param string[]             $args  Attachment IDs.
+	 * @param array<string,string> $assoc Named arguments.
+	 * @return array{code:int,lines:string[],items:array<int,array<string,mixed>>,refused?:int[]}
+	 */
+	public function run_import_media( array $args, array $assoc ): array {
+		Lifecycle::maybe_set_up_site();
+		$terms = $this->terms_from( $assoc );
+		if ( is_string( $terms ) ) {
+			return self::result( 2, array( $terms ) );
+		}
+		$error = $args ? $this->role_refusal( $assoc ) : __( 'Give at least one attachment ID.', 'performant-document-library' );
+		if ( '' === $error && isset( $assoc['access'] ) && ! in_array( $assoc['access'], array( 'public', 'members', 'roles' ), true ) ) {
+			$error = __( 'Unknown --access: use public, members or roles.', 'performant-document-library' );
+		}
+		foreach ( $args as $given ) {
+			if ( '' === $error && 'attachment' !== get_post_type( absint( $given ) ) ) {
+				/* translators: %s: the ID as given. */
+				$error = sprintf( __( 'Not an attachment: %s', 'performant-document-library' ), $given );
+			}
+		}
+		if ( '' !== $error ) {
+			return self::result( 2, array( $error ) );
+		}
+		$lines   = array();
+		$refused = array();
+		$added   = 0;
+		foreach ( $args as $given ) {
+			$id   = absint( $given );
+			$done = Importer::from_attachment( $id, $terms, (string) ( $assoc['access'] ?? 'public' ), self::role_slugs( $assoc ), isset( $assoc['publish'] ) );
+			if ( is_wp_error( $done ) ) {
+				$refused[] = count( $lines );
+				/* translators: 1: the attachment ID, 2: why it was refused. */
+				$lines[] = sprintf( __( 'Refused %1$d: %2$s', 'performant-document-library' ), $id, $done->get_error_message() );
+				continue;
+			}
+			++$added;
+			/* translators: 1: document ID, 2: its title. */
+			$lines[] = sprintf( __( 'Added %1$d: %2$s', 'performant-document-library' ), $done, get_the_title( $done ) );
+		}
+		/* translators: 1: files added, 2: files refused. */
 		$lines[]           = sprintf( __( '%1$d added, %2$d refused.', 'performant-document-library' ), $added, count( $refused ) );
 		$result            = self::result( $refused ? 1 : 0, $lines );
 		$result['refused'] = $refused;

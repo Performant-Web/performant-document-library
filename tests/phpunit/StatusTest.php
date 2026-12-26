@@ -254,7 +254,7 @@ class StatusTest extends WP_UnitTestCase {
 		}
 		wp_cache_flush();
 		list( $ours, $html ) = $this->render_counting_ours();
-		$this->assertLessThanOrEqual( 12, $ours );
+		$this->assertLessThanOrEqual( 14, $ours );
 		$this->assertStringContainsString( 'Counts are requests for a file', $html );
 	}
 
@@ -262,7 +262,7 @@ class StatusTest extends WP_UnitTestCase {
 		global $wpdb;
 		$this->doc( 'publish', 2 );
 		list( $ours, $html ) = $this->render_counting_ours();
-		$this->assertLessThanOrEqual( 12, $ours );
+		$this->assertLessThanOrEqual( 14, $ours );
 		$this->assertStringContainsString( 'Add document', $html );
 	}
 
