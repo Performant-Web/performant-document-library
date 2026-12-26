@@ -214,9 +214,12 @@ test.describe( 'Leak test: no stored name in any response (Must never 1)', () =>
 		expect( parts.length ).toBeGreaterThan( 0 );
 		const inBody: RecordedResponse = { url: 'synthetic/body', status: 200, headers: {}, body: `<p>${ parts[ 0 ] }</p>` };
 		const inRedirect: RecordedResponse = { url: 'synthetic/redirect', status: 302, headers: { location: '/wp-content/uploads/performant-document-library/x.pdf' }, body: '' };
-		expect( leaks( [ inBody, inRedirect ], parts ) ).toEqual( [
+		// Shaped as recordSpecial() records a zip's entry names: a stored name in the entry list must be found.
+		const inEntryNames: RecordedResponse = { url: 'synthetic/zip (entry names)', status: 200, headers: {}, body: `${ parts[ 0 ] }.pdf` };
+		expect( leaks( [ inBody, inRedirect, inEntryNames ], parts ) ).toEqual( [
 			`synthetic/body shows ${ parts[ 0 ] }`,
 			'synthetic/redirect redirects to /wp-content/uploads/performant-document-library/x.pdf',
+			`synthetic/zip (entry names) shows ${ parts[ 0 ] }`,
 		] );
 	} );
 

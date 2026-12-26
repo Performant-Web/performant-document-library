@@ -104,7 +104,7 @@ test.describe( 'Privacy (Must never 3)', () => {
 		expect( after.options, 'none of our options changed' ).toEqual( before.options );
 		expect( cookieHeaders, 'no Set-Cookie' ).toEqual( [] );
 		expect( cookies.filter( ( c ) => /perfdocs/i.test( c.name ) ), 'no cookie of ours' ).toEqual( [] );
-		expect( storage, 'localStorage and sessionStorage are empty' ).toEqual( { local: [], session: [] } );
+		expect( storage, 'no key of ours (core\'s wpEmojiSettingsSupports excepted) in localStorage or sessionStorage' ).toEqual( { local: [], session: [] } );
 		expect( labFind( [ AGENTS[ 0 ], '127.0.0.1' ] ), 'no user agent or IP address stored' ).toEqual( [] );
 		expect( outbound, 'no request to any host' ).toEqual( [] );
 	} );
