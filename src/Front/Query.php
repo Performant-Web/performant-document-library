@@ -357,13 +357,14 @@ class Query {
 			array( DocumentType::TYPE, array_filter( array( (int) ( $request['type'] ?? 0 ) ) ) ),
 		);
 		foreach ( $wanted as $index => list( $taxonomy, $ids ) ) {
-			if ( $ids ) {
+			if ( 2 === $index && 'cat' === $mode ) {
+				$clauses[] = self::folder_clause( $cat );
+			} elseif ( $ids ) {
 				$clauses[] = array(
 					'taxonomy'         => $taxonomy,
 					'field'            => 'term_id',
 					'terms'            => array_values( $ids ),
-					// Inside a folder, its own documents only: the child folders hold the rest.
-					'include_children' => ! ( 2 === $index && 'cat' === $mode ),
+					'include_children' => true,
 				);
 			}
 		}
@@ -374,6 +375,25 @@ class Query {
 			);
 		}
 		return $clauses;
+	}
+
+	/**
+	 * The folder's own documents, by taxonomy id: WP_Tax_Query reads a term_id clause from the database (#205).
+	 *
+	 * The term is in the term cache already (our_term() read it from the address), so this costs no query.
+	 *
+	 * @param int $cat The folder's term id.
+	 * @return array<string, mixed>
+	 */
+	private static function folder_clause( int $cat ): array {
+		$term = get_term( $cat, DocumentType::CATEGORY );
+		return array(
+			'taxonomy'         => DocumentType::CATEGORY,
+			'field'            => 'term_taxonomy_id',
+			'terms'            => array( $term instanceof WP_Term ? (int) $term->term_taxonomy_id : 0 ),
+			// Inside a folder, its own documents only: the child folders hold the rest.
+			'include_children' => false,
+		);
 	}
 
 	/**

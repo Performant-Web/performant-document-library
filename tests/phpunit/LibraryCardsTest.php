@@ -203,6 +203,29 @@ class LibraryCardsTest extends WP_UnitTestCase {
 		$this->assertSame( 0, preg_match( '#perfdocs-folder">(?:(?!</li>).)*type="checkbox"#', $folders ) );
 	}
 
+	/**
+	 * Opening a folder costs the listed rows' own reads and nothing for the category clause (#205).
+	 *
+	 * The top level lists no rows here (every document is in a category), so its count is the page without rows;
+	 * inside a folder the page lists rows: found rows, posts, meta, term cache, terms and versions, six reads.
+	 */
+	public function test_folder_inside_a_category_costs_no_more_queries_than_the_top_level_and_its_rows() {
+		perfdocs_fixture_small();
+		global $wpdb;
+		$settings = Query::settings( array( 'layout' => 'folders' ) );
+		$count    = function ( array $get ) use ( $wpdb, $settings ): int {
+			wp_cache_flush();
+			$request = Query::request( $get, $settings );
+			wp_load_alloptions(); // Not ours: the autoloaded options, read once a request.
+			$before = $wpdb->num_queries;
+			Library::render( $settings, $request );
+			return $wpdb->num_queries - $before;
+		};
+		$top      = $count( array() );
+		$folder   = $count( array( 'dl_cat' => (string) $this->cat( 'Pumps' ) ) );
+		$this->assertLessThanOrEqual( $top + 6, $folder, "queries at the top: {$top}, inside Pumps: {$folder}" );
+	}
+
 	public function test_folder_shows_path_children_and_own_documents() {
 		perfdocs_fixture_small();
 		$html = $this->render( array( 'layout' => 'folders' ), array( 'dl_cat' => (string) $this->cat( 'Pumps' ) ) );

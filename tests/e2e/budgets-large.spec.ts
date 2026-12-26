@@ -20,7 +20,7 @@ const V02_PAGES: Record< string, { block: Record< string, unknown >; query?: Rec
 	'visitor\'s page size, 25 rows': { block: { per_page_choice: true }, budget: 10 },
 	'visitor\'s page size, dl_per=100': { block: { per_page_choice: true }, query: { dl_per: '100' }, budget: 10 },
 	'folders, top level': { block: { layout: 'folders' }, budget: 12 },
-	'folders, in one category': { block: { layout: 'folders' }, query: { dl_cat: 'pumps' }, budget: 12, missed: '#205' },
+	'folders, in one category': { block: { layout: 'folders' }, query: { dl_cat: 'pumps' }, budget: 12 },
 };
 
 // 2,000 attachments of a few bytes each, marked so afterAll deletes exactly them (our screen's Media Library section).
