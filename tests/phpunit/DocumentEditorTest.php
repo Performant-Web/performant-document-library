@@ -282,6 +282,40 @@ class DocumentEditorTest extends WP_UnitTestCase {
 		$this->assertCount( 2, (array) Versions::for_document( $id ) );
 	}
 
+	/**
+	 * Our queries during one save: the version table and the excerpt update.
+	 *
+	 * @param callable $save Runs the save.
+	 */
+	private function ours_during( callable $save ): int {
+		$seen  = 0;
+		$count = static function ( $sql ) use ( &$seen ) {
+			if ( false !== strpos( $sql, Versions::table() ) || preg_match( '/^UPDATE `\w+` SET `post_excerpt` =/', $sql ) ) {
+				++$seen;
+			}
+			return $sql;
+		};
+		add_filter( 'query', $count );
+		$save();
+		remove_filter( 'query', $count );
+		return $seen;
+	}
+
+	public function test_a_save_with_a_new_file_costs_at_most_8_queries_of_ours_more() {
+		$id = $this->doc();
+		$this->with_nonce( $id );
+		$this->choose( 'AB-1234-datasheet.pdf' );
+		$this->save( $id );
+		// One unmeasured save warms the caches, so the two measured saves are compared like for like.
+		$_FILES = array();
+		$this->save( $id, array( 'post_title' => 'Warm' ) );
+		$without = $this->ours_during( fn() => $this->save( $id, array( 'post_title' => 'No file' ) ) );
+		$this->choose( 'AB-1234-datasheet-c.pdf', ' c' );
+		$with = $this->ours_during( fn() => $this->save( $id, array( 'post_title' => 'With file' ) ) );
+		$this->assertLessThanOrEqual( 8, $with - $without, "with: $with, without: $without" );
+		$this->assertCount( 2, (array) Versions::for_document( $id ) );
+	}
+
 	private function action_with( int $doc, int $version, bool $nonce = true, bool $confirm = false ): void {
 		$_POST = array(
 			'document' => (string) $doc,
