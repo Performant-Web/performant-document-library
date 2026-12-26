@@ -43,14 +43,28 @@ class ZipDownload {
 			$method,
 			$user->exists() ? $user : null
 		);
-		if ( 200 === $answer->status ) {
-			foreach ( $answer->entries as $entry ) {
-				if ( Counter::should_count( $method, $answer->is_manager, $agent, (int) $entry['doc_id'], (int) $entry['version_id'] ) ) {
-					Counter::count( (int) $entry['doc_id'], (int) $entry['version_id'] );
-				}
+		self::count( $answer, $method, $agent );
+		self::send( $answer, $method );
+	}
+
+	/**
+	 * Count each version of a 200 that F2's rules count for this request, one download per version.
+	 *
+	 * @param Answer $answer The decision.
+	 * @param string $method Request method.
+	 * @param string $agent  The user agent.
+	 */
+	public static function count( Answer $answer, string $method, string $agent ): void {
+		if ( 200 !== $answer->status ) {
+			return;
+		}
+		foreach ( $answer->entries as $entry ) {
+			$doc_id     = (int) $entry['doc_id'];
+			$version_id = (int) $entry['version_id'];
+			if ( Counter::should_count( $method, $answer->is_manager, $agent, $doc_id, $version_id ) ) {
+				Counter::count( $doc_id, $version_id );
 			}
 		}
-		self::send( $answer, $method );
 	}
 
 	/**

@@ -127,6 +127,10 @@ class ZipDownloadTest extends WP_UnitTestCase {
 		$a    = $this->ask( $this->strs( $docs ) );
 		$this->assertSame( 200, $a->status );
 		$this->assertSame( 'application/zip', $a->headers['Content-Type'] );
+		$this->assertSame( 'attachment; filename="documents.zip"', $a->headers['Content-Disposition'] );
+		$this->assertSame( 'nosniff', $a->headers['X-Content-Type-Options'] );
+		$this->assertSame( 'noindex', $a->headers['X-Robots-Tag'] );
+		$this->assertSame( 'none', $a->headers['Accept-Ranges'] );
 		$this->assertArrayNotHasKey( 'ETag', $a->headers );
 		$zip = $this->body( $a );
 		$this->assertSame( (string) strlen( $zip ), $a->headers['Content-Length'] );
@@ -151,17 +155,24 @@ class ZipDownloadTest extends WP_UnitTestCase {
 	public function test_counting_per_version_and_who_does_not_count() {
 		$docs = array( $this->doc( 'one.pdf' ), $this->doc( 'two.pdf' ) );
 		$a    = $this->ask( $this->strs( $docs ) );
-		foreach ( $a->entries as $e ) {
-			if ( \Performant\DocumentLibrary\Counter::should_count( 'GET', $a->is_manager, 'Mozilla/5.0', $e['doc_id'], $e['version_id'] ) ) {
-				\Performant\DocumentLibrary\Counter::count( $e['doc_id'], $e['version_id'] );
-			}
-			$this->assertFalse( \Performant\DocumentLibrary\Counter::should_count( 'GET', false, 'Googlebot/2.1', $e['doc_id'], $e['version_id'] ) );
-			$this->assertFalse( \Performant\DocumentLibrary\Counter::should_count( 'HEAD', false, 'Mozilla/5.0', $e['doc_id'], $e['version_id'] ) );
-		}
+		ZipDownload::count( $a, 'GET', 'Mozilla/5.0' );
 		$this->assertSame( 1, $this->downloads( $docs[0] ) );
 		$this->assertSame( 1, $this->downloads( $docs[1] ) );
-		$this->assertSame( 200, $this->ask( $this->strs( $docs ), 'HEAD' )->status );
+
+		$head = $this->ask( $this->strs( $docs ), 'HEAD' );
+		$this->assertSame( 200, $head->status );
+		ZipDownload::count( $head, 'HEAD', 'Mozilla/5.0' );
 		$this->assertSame( 1, $this->downloads( $docs[0] ) );
+
+		$bot = $this->ask( $this->strs( $docs ) );
+		ZipDownload::count( $bot, 'GET', 'Googlebot/2.1' );
+		$this->assertSame( 1, $this->downloads( $docs[0] ) );
+
+		$admin = $this->ask( $this->strs( $docs ), 'GET', 'administrator' );
+		$this->assertSame( 200, $admin->status );
+		ZipDownload::count( $admin, 'GET', 'Mozilla/5.0' );
+		$this->assertSame( 1, $this->downloads( $docs[0] ) );
+		$this->assertSame( 1, $this->downloads( $docs[1] ) );
 	}
 
 	public function test_same_name_utf8_name_and_duplicate_id() {
@@ -265,9 +276,7 @@ class ZipDownloadTest extends WP_UnitTestCase {
 		}
 		$before = $GLOBALS['wpdb']->num_queries;
 		$a      = $this->ask( $this->strs( $docs ), 'GET', 'none' );
-		foreach ( $a->entries as $e ) {
-			\Performant\DocumentLibrary\Counter::count( $e['doc_id'], $e['version_id'] );
-		}
+		ZipDownload::count( $a, 'GET', 'Mozilla/5.0' );
 		$this->assertLessThanOrEqual( 14, $GLOBALS['wpdb']->num_queries - $before );
 		$this->assertSame( 200, $a->status );
 		$zip = $this->body( $a );
