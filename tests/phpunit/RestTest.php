@@ -101,6 +101,29 @@ class RestTest extends WP_UnitTestCase {
 		$this->assertSame( 400, $this->get( array( 'categories' => 'pumps' ) )->get_status() );
 	}
 
+	public function test_zip_checkboxes_point_at_the_given_form() {
+		perfdocs_fixture_small();
+		$data = $this->get(
+			array(
+				'zip'      => '1',
+				'zip_form' => '2',
+			)
+		)->get_data();
+		$this->assertSame( 8, substr_count( $data['html'], 'form="perfdocs-zip-2"' ) );
+		$this->assertStringNotContainsString( '<form', $data['html'] );
+		foreach ( array( 'x', '0', '-1' ) as $bad ) {
+			$response = $this->get(
+				array(
+					'zip'      => '1',
+					'zip_form' => $bad,
+				)
+			);
+			$this->assertSame( 400, $response->get_status() );
+			$this->assertSame( 'zip_form', $response->get_data()['data']['param'] );
+		}
+		$this->assertStringNotContainsString( 'perfdocs_zip', $this->get()->get_data()['html'] );
+	}
+
 	public function test_title_links_point_at_the_page() {
 		perfdocs_fixture_small();
 		$page = home_url( '/library/?x=1&dl_s=old' );

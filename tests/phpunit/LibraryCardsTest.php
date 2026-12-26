@@ -175,6 +175,27 @@ class LibraryCardsTest extends WP_UnitTestCase {
 		$this->assertContains( 'Valves|4 documents', $this->folders( $this->render( array( 'layout' => 'folders' ) ) ) );
 	}
 
+	public function test_zip_checkbox_on_each_card_and_none_on_a_folder() {
+		perfdocs_fixture_small();
+		Library::reset_zip_forms();
+		$html = $this->render(
+			array(
+				'layout' => 'grid',
+				'zip'    => '1',
+			)
+		);
+		$this->assertSame( 8, substr_count( $html, 'class="perfdocs-card__select"><input type="checkbox" name="perfdocs_zip[]"' ) );
+		$this->assertSame( 8, substr_count( $html, 'form="perfdocs-zip-1"' ) );
+		$folders = $this->render(
+			array(
+				'layout' => 'folders',
+				'zip'    => '1',
+			)
+		);
+		$this->assertStringNotContainsString( 'perfdocs-folder"><input', $folders );
+		$this->assertSame( 0, preg_match( '#perfdocs-folder">(?:(?!</li>).)*type="checkbox"#', $folders ) );
+	}
+
 	public function test_folder_shows_path_children_and_own_documents() {
 		perfdocs_fixture_small();
 		$html = $this->render( array( 'layout' => 'folders' ), array( 'dl_cat' => (string) $this->cat( 'Pumps' ) ) );

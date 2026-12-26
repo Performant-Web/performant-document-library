@@ -54,6 +54,27 @@ class LibraryTest extends WP_UnitTestCase {
 		return Library::render( $settings, Query::request( $get, $settings ) );
 	}
 
+	public function test_zip_checkboxes_and_form() {
+		perfdocs_fixture_small();
+		Library::reset_zip_forms();
+		$html = $this->html( array( 'zip' => '1' ) );
+		$this->assertSame( 8, preg_match_all( '#<input type="checkbox" name="perfdocs_zip\[\]" value="\d+" form="perfdocs-zip-1" aria-label="Select [^"]+">#', $html ) );
+		$this->assertSame( 1, substr_count( $html, '<form class="perfdocs-zip" id="perfdocs-zip-1" method="get" action="' . esc_url( home_url( '/' ) ) . '">' ) );
+		$this->assertStringContainsString( '<button type="submit" title="Tick at least one document.">Download selected (.zip)</button>', $html );
+		$this->assertGreaterThan( strpos( $html, 'perfdocs-results' ), strpos( $html, 'id="perfdocs-zip-1"' ) );
+		$this->assertStringContainsString( '&quot;zip_form&quot;:1', $html );
+		$this->assertStringContainsString( 'id="perfdocs-zip-2"', $this->html( array( 'zip' => '1' ) ) );
+	}
+
+	public function test_zip_off_renders_no_zip_markup() {
+		perfdocs_fixture_small();
+		Library::reset_zip_forms();
+		$html = $this->html( array( 'zip' => '0' ) );
+		$this->assertSame( $this->html(), $html );
+		$this->assertStringNotContainsString( 'perfdocs_zip', $html );
+		$this->assertStringNotContainsString( 'perfdocs-zip', $html );
+	}
+
 	public function test_default_library() {
 		perfdocs_fixture_small();
 		$html = $this->html();

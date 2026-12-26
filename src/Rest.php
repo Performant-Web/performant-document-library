@@ -127,7 +127,8 @@ class Rest {
 			$settings
 		);
 
-		$asked['base'] = self::own_page( $params['from'] ?? '' );
+		$asked['base']     = self::own_page( $params['from'] ?? '' );
+		$asked['zip_form'] = max( 1, (int) ( $params['zip_form'] ?? 1 ) );
 
 		$result = Query::run( $settings, $asked );
 		return new WP_REST_Response(
@@ -184,8 +185,8 @@ class Rest {
 		if ( isset( $params['grid_columns'] ) && ! $whole( $text( 'grid_columns' ) ) ) {
 			return 'grid_columns';
 		}
-		foreach ( array( 'cat', 'type', 'page', 'doc' ) as $key ) {
-			if ( isset( $params[ $key ] ) && ( ! $whole( $text( $key ) ) || ( 'page' === $key && (int) $text( $key ) < 1 ) ) ) {
+		foreach ( array( 'cat', 'type', 'page', 'doc', 'zip_form' ) as $key ) {
+			if ( isset( $params[ $key ] ) && ( ! $whole( $text( $key ) ) || ( in_array( $key, array( 'page', 'zip_form' ), true ) && (int) $text( $key ) < 1 ) ) ) {
 				return $key;
 			}
 		}

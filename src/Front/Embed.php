@@ -128,6 +128,10 @@ class Embed {
 				'type'    => 'boolean',
 				'default' => false,
 			),
+			'zip'             => array(
+				'type'    => 'boolean',
+				'default' => false,
+			),
 		);
 	}
 

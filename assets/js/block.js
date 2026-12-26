@@ -188,6 +188,14 @@
 					'performant-document-library'
 				)
 			),
+			toggle(
+				props,
+				'zip',
+				__(
+					'Let visitors download several as a zip',
+					'performant-document-library'
+				)
+			),
 		];
 	}
 

@@ -21,6 +21,20 @@ class Library {
 	const OPEN_TYPES = array( 'pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp' );
 
 	/**
+	 * Libraries with a zip form printed in this request; the next one's number is this plus one (F11).
+	 *
+	 * @var int
+	 */
+	private static int $zip_forms = 0;
+
+	/**
+	 * Start the zip form numbering again (tests).
+	 */
+	public static function reset_zip_forms(): void {
+		self::$zip_forms = 0;
+	}
+
+	/**
 	 * The whole library: container, form and results region.
 	 *
 	 * @param array<string, mixed> $settings Query::settings() output.
@@ -37,7 +51,11 @@ class Library {
 		if ( self::is_empty( $result, $request, $view ) ) {
 			$inner = '<p>' . esc_html( $labels['empty'] ) . '</p>';
 		} else {
-			$inner = self::form( $settings, $request, $labels ) . self::region( $settings, $request, $result, $labels, $view );
+			if ( $settings['zip'] ) {
+				$request['zip_form'] = ++self::$zip_forms;
+			}
+			$inner = self::form( $settings, $request, $labels ) . self::region( $settings, $request, $result, $labels, $view )
+				. ( $settings['zip'] ? self::zip_form( (int) $request['zip_form'], $labels ) : '' );
 		}
 		return '<div class="perfdocs-library" data-perfdocs-library' . self::data( $settings ) . '>' . $inner . '</div>';
 	}
@@ -93,6 +111,14 @@ class Library {
 				'per_page_choice' => $settings['per_page_choice'] ? 1 : 0,
 			)
 		);
+		if ( $settings['zip'] ) {
+			// library.js sends these back so the swapped rows point at this library's own form.
+			$extra = array(
+				'zip'      => 1,
+				'zip_form' => self::$zip_forms,
+			);
+			$json  = wp_json_encode( (array) json_decode( (string) $json, true ) + $extra );
+		}
 		if ( $settings['detail'] ) {
 			// The page's own address, so the title links in the REST answer point at the page and not at the route.
 			$extra = array(
@@ -165,6 +191,12 @@ class Library {
 			'back'           => __( 'Back to the list', 'performant-document-library' ),
 			'preview'        => __( 'Preview', 'performant-document-library' ),
 			'col_details'    => __( 'Details', 'performant-document-library' ),
+			/* translators: %s: document title. */
+			'zip_select'     => __( 'Select %s', 'performant-document-library' ),
+			'zip_col'        => __( 'Select', 'performant-document-library' ),
+			'zip_button'     => __( 'Download selected (.zip)', 'performant-document-library' ),
+			'zip_none'       => __( 'Tick at least one document.', 'performant-document-library' ),
+			'zip_max'        => __( 'Up to 10 documents at a time.', 'performant-document-library' ),
 		);
 		$filtered = apply_filters( 'perfdocs_labels', $defaults );
 		// A filter that removes a key gets the default text, not an undefined-index notice.
@@ -239,15 +271,28 @@ class Library {
 	 */
 	private static function listing( array $settings, array $request, array $rows, array $labels ): string {
 		$open = (bool) $settings['open_in_browser'];
+		$zip  = $settings['zip'] ? max( 1, (int) ( $request['zip_form'] ?? 1 ) ) : 0;
 		if ( $settings['detail'] ) {
 			foreach ( $rows as $key => $row ) {
 				$rows[ $key ]['detail_url'] = self::page_url( $settings, $request, (int) ( $request['page'] ?? 1 ), (int) $row['id'] );
 			}
 		}
 		if ( 'grid' === $settings['layout'] ) {
-			return LibraryCards::render( $rows, (array) $settings['card'], $open, (int) $settings['grid_columns'], $labels );
+			return LibraryCards::render( $rows, (array) $settings['card'], $open, (int) $settings['grid_columns'], $labels, $zip );
 		}
-		return LibraryTable::render( $rows, (array) $settings['columns'], $open, $labels );
+		return LibraryTable::render( $rows, (array) $settings['columns'], $open, $labels, $zip );
+	}
+
+	/**
+	 * The second form: it holds only the button; the checkboxes in the rows point at it (F11).
+	 *
+	 * @param int                   $number The library's number on the page.
+	 * @param array<string, string> $labels Labels.
+	 */
+	private static function zip_form( int $number, array $labels ): string {
+		return '<form class="perfdocs-zip" id="perfdocs-zip-' . $number . '" method="get" action="' . esc_url( home_url( '/' ) ) . '">'
+			. '<button type="submit" title="' . esc_attr( $labels['zip_none'] ) . '">' . esc_html( $labels['zip_button'] ) . '</button>'
+			. '<p class="perfdocs-zip__note" aria-live="polite" data-max="' . esc_attr( $labels['zip_max'] ) . '"></p></form>';
 	}
 
 	/**
