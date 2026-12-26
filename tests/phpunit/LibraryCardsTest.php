@@ -143,13 +143,20 @@ class LibraryCardsTest extends WP_UnitTestCase {
 
 	public function test_a_missing_date_leaves_the_line_out() {
 		perfdocs_fixture_small();
-		$html = $this->render(
+		$id = (int) $GLOBALS['wpdb']->get_var( "SELECT ID FROM {$GLOBALS['wpdb']->posts} WHERE post_title = 'Valve manual'" ); // phpcs:ignore WordPress.DB
+		// Straight to the table: the row's date comes from the current version's version_date.
+		$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( 'UPDATE ' . Versions::table() . " SET version_date = NULL WHERE doc_id = %d AND state = 'current'", $id ) ); // phpcs:ignore WordPress.DB
+		$html  = $this->render(
 			array(
 				'layout' => 'grid',
 				'card'   => 'date',
 			)
 		);
-		$this->assertLessThanOrEqual( substr_count( $html, '<li class="perfdocs-card">' ), substr_count( $html, 'perfdocs-card__date' ) );
+		$cards = array_slice( explode( '<li class="perfdocs-card">', $html ), 1 );
+		$card  = array_values( array_filter( $cards, static fn( $c ) => str_contains( $c, 'Valve manual' ) ) );
+		$this->assertCount( 1, $card );
+		$this->assertStringNotContainsString( 'perfdocs-card__date', $card[0] );
+		$this->assertSame( count( $cards ) - 1, substr_count( $html, 'perfdocs-card__date' ) );
 	}
 
 	public function test_a_grid_costs_the_queries_a_table_does() {

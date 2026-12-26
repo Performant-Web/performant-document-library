@@ -161,6 +161,16 @@ class RestTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_empty_card_items_are_skipped_and_unknown_ones_refused() {
+		perfdocs_fixture_small();
+		foreach ( array( '', 'file,,date' ) as $card ) {
+			$this->assertSame( 200, $this->get( array( 'card' => $card ) )->get_status(), $card );
+		}
+		$response = $this->get( array( 'card' => 'file,nope' ) );
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'card', $response->get_data()['data']['param'] );
+	}
+
 	public function test_per_choice() {
 		perfdocs_fixture_large( 60 );
 		foreach ( array( '500', 'abc' ) as $value ) {
