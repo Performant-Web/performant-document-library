@@ -226,6 +226,17 @@ class BulkAdd {
 				size_format( wp_max_upload_size() )
 			)
 		) . '</span></p>';
+		self::render_choices();
+		echo '<input type="hidden" name="perfdocs_chosen" value="0">';
+		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Add files', 'performant-document-library' ) . '</button></p></form>';
+		// Counts the chosen files, so a file PHP drops past max_file_uploads can be reported.
+		echo '<script>document.getElementById("perfdocs-bulk-add").addEventListener("submit",function(e){var f=e.target;f.elements.perfdocs_chosen.value=f.elements["perfdocs_files[]"].files.length;});</script>';
+	}
+
+	/**
+	 * The categories, types, "Who can download" and "Publish them now" choices; "Import from the Media Library" prints them too.
+	 */
+	public static function render_choices(): void {
 		// One read for both taxonomies keeps the screen inside its query budget (SPEC §10).
 		$terms = get_terms(
 			array(
@@ -244,10 +255,6 @@ class BulkAdd {
 		echo '<label><input type="radio" name="perfdocs_access" value="roles"> ' . esc_html__( 'Chosen roles', 'performant-document-library' ) . '</label></fieldset>';
 		EditorBoxes::role_fieldset( array(), false );
 		echo '<p><label><input type="checkbox" name="perfdocs_publish" value="1"> ' . esc_html__( 'Publish them now', 'performant-document-library' ) . '</label></p>';
-		echo '<input type="hidden" name="perfdocs_chosen" value="0">';
-		echo '<p><button type="submit" class="button button-primary">' . esc_html__( 'Add files', 'performant-document-library' ) . '</button></p></form>';
-		// Counts the chosen files, so a file PHP drops past max_file_uploads can be reported.
-		echo '<script>document.getElementById("perfdocs-bulk-add").addEventListener("submit",function(e){var f=e.target;f.elements.perfdocs_chosen.value=f.elements["perfdocs_files[]"].files.length;});</script>';
 	}
 
 	/**

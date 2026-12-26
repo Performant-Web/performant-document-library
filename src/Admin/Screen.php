@@ -85,6 +85,7 @@ class Screen {
 		self::render_protection();
 		echo '<h2>' . esc_html__( 'Add several at once', 'performant-document-library' ) . '</h2>';
 		BulkAdd::render_form();
+		MediaImport::render();
 		self::render_most_downloaded();
 		self::render_foot();
 		echo '</div>';

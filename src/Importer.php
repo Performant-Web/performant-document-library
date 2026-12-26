@@ -123,6 +123,76 @@ class Importer {
 	}
 
 	/**
+	 * One document from one Media Library attachment; the attachment is never changed.
+	 *
+	 * @param int                 $attachment_id The attachment's ID.
+	 * @param array<string,int[]> $terms         Term IDs by taxonomy.
+	 * @param string              $access        'public', 'members' or 'roles'.
+	 * @param string[]            $roles         Role slugs, used when $access is 'roles'.
+	 * @param bool                $publish       Whether to publish.
+	 * @return int|WP_Error The new ID, or the refusal.
+	 */
+	public static function from_attachment( int $attachment_id, array $terms, string $access, array $roles, bool $publish ) {
+		$path = self::attachment_path( $attachment_id );
+		if ( is_wp_error( $path ) ) {
+			return $path;
+		}
+		$checked = Upload::check_local( $path );
+		if ( is_wp_error( $checked ) ) {
+			return $checked;
+		}
+		if ( DocumentType::at_cap() ) {
+			return Documents::cap_error();
+		}
+		$post = get_post( $attachment_id );
+		$id   = Documents::create_from_file( $checked, $terms, $access, $publish, 'copy', (string) get_the_title( $attachment_id ), $roles );
+		if ( is_wp_error( $id ) ) {
+			return $id;
+		}
+		$text = $post instanceof \WP_Post ? mb_substr( trim( wp_strip_all_tags( $post->post_content ) ), 0, DocumentType::DESCRIPTION_MAX ) : '';
+		if ( '' !== $text ) {
+			wp_update_post(
+				array(
+					'ID'           => $id,
+					'post_content' => wp_slash( $text ),
+				)
+			);
+		}
+		return $id;
+	}
+
+	/**
+	 * The attachment's real path, only if it is inside the uploads folder and outside our store.
+	 *
+	 * @param int $attachment_id The attachment's ID.
+	 * @return string|WP_Error
+	 */
+	private static function attachment_path( int $attachment_id ) {
+		$outside = self::refuse( __( "This file isn't in the uploads folder.", 'performant-document-library' ) );
+		if ( 'attachment' !== get_post_type( $attachment_id ) ) {
+			return $outside;
+		}
+		$file    = get_attached_file( $attachment_id );
+		$real    = $file ? realpath( $file ) : false;
+		$uploads = realpath( (string) wp_upload_dir()['basedir'] );
+		$store   = realpath( Store::dir() );
+		if ( false === $real || false === $uploads || ! self::inside( $real, $uploads ) ) {
+			return $outside;
+		}
+		return false !== $store && self::inside( $real, $store ) ? $outside : $real;
+	}
+
+	/**
+	 * Whether a real path is inside a real folder.
+	 *
+	 * @param string $path   The path.
+	 * @param string $folder The folder.
+	 */
+	private static function inside( string $path, string $folder ): bool {
+		return 0 === strpos( $path, rtrim( $folder, '/\\' ) . DIRECTORY_SEPARATOR );
+	}
+
+	/**
 	 * The description, end date and details, then publishing; a failure removes the document.
 	 *
 	 * @param int                  $id      Document ID.

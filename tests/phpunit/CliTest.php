@@ -500,4 +500,39 @@ class CliTest extends WP_UnitTestCase {
 		}
 		$this->assertLessThan( 2 * MB_IN_BYTES, $peaks[1] - $peaks[0] );
 	}
+
+	public function test_import_media_copies_an_attachment_and_refuses_a_post() {
+		$file = wp_upload_dir()['path'] . '/cli-media.pdf';
+		wp_mkdir_p( dirname( $file ) );
+		copy( dirname( __DIR__ ) . '/fixtures/documents/files/AB-1234-datasheet.pdf', $file );
+		$att  = self::factory()->attachment->create(
+			array(
+				'file'           => $file,
+				'post_mime_type' => 'application/pdf',
+			)
+		);
+		$term = term_exists( 'pumps', DocumentType::CATEGORY );
+		$term = $term ? (int) $term['term_id'] : (int) wp_insert_term( 'Pumps', DocumentType::CATEGORY )['term_id'];
+		$cli  = new Cli();
+		$ok   = $cli->run_import_media(
+			array( (string) $att ),
+			array(
+				'category' => 'pumps',
+				'publish'  => true,
+			)
+		);
+		$this->assertSame( 0, $ok['code'] );
+		$posts = get_posts(
+			array(
+				'post_type'   => DocumentType::POST_TYPE,
+				'post_status' => 'publish',
+				'numberposts' => -1,
+			)
+		);
+		$this->assertCount( 1, $posts );
+		$this->assertSame( array( $term ), wp_get_object_terms( $posts[0]->ID, DocumentType::CATEGORY, array( 'fields' => 'ids' ) ) );
+		$bad = $cli->run_import_media( array( (string) self::factory()->post->create() ), array() );
+		$this->assertSame( 2, $bad['code'] );
+		wp_delete_post( $att, true );
+	}
 }
