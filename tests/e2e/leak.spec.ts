@@ -4,6 +4,7 @@ import type { Browser, BrowserContext } from '@playwright/test';
 import { testsCli, wpCli } from './utils/debug-log';
 import { lab, labStoredNames, recordResponses, type RecordedResponse } from './utils/lab';
 import { setPluginStatus } from './utils/main-flow';
+import { zipEntryNames } from './utils/zip';
 import { submitLoginForm } from './utils/login';
 import { clearV02Fixture, fixtureDocs, getPermalinks, loadSmallFixture, loadV02Fixture, setPermalinks, V02_USERS, type FixtureDoc } from './utils/fixture';
 
@@ -94,24 +95,6 @@ async function sitemaps( baseURL: string ): Promise< string[] > {
 	const index = await ( await anonymous.get( '/wp-sitemap.xml' ) ).text();
 	await anonymous.dispose();
 	return [ ...index.matchAll( /<loc>([^<]+)<\/loc>/g ) ].map( ( match ) => new URL( match[ 1 ] ).pathname + new URL( match[ 1 ] ).search );
-}
-
-// The entry names of a zip, read from its central directory (the body is latin1, one character per byte).
-function zipEntryNames( body: string ): string[] {
-	const end = body.lastIndexOf( 'PK\x05\x06' );
-	if ( end < 0 ) {
-		return [];
-	}
-	const u16 = ( at: number ) => body.charCodeAt( at ) | ( body.charCodeAt( at + 1 ) << 8 );
-	const u32 = ( at: number ) => ( u16( at ) | ( u16( at + 2 ) << 16 ) ) >>> 0;
-	const names: string[] = [];
-	let at = u32( end + 16 );
-	for ( let n = u16( end + 10 ); n > 0 && body.startsWith( 'PK\x01\x02', at ); n-- ) {
-		const length = u16( at + 28 );
-		names.push( Buffer.from( body.slice( at + 46, at + 46 + length ), 'latin1' ).toString( 'utf8' ) );
-		at += 46 + length + u16( at + 30 ) + u16( at + 32 );
-	}
-	return names;
 }
 
 /** The answers that need more than a page visit: Range requests (206, 416), the zip of two documents and its entry names. */
