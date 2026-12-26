@@ -79,9 +79,10 @@ class Documents {
 	 * @param string               $mode    'upload' or 'copy'.
 	 * @param string               $title   The title; empty for one made from the file name.
 	 * @param string[]             $roles   Role slugs, used when $access is 'roles'.
+	 * @param array<string,string> $version Version 1's label, date and note; "1", today and "" when empty.
 	 * @return int|WP_Error The document ID.
 	 */
-	public static function create_from_file( array $checked, array $terms, string $access, bool $publish, string $mode, string $title = '', array $roles = array() ) {
+	public static function create_from_file( array $checked, array $terms, string $access, bool $publish, string $mode, string $title = '', array $roles = array(), array $version = array() ) {
 		if ( DocumentType::at_cap() ) {
 			return self::cap_error();
 		}
@@ -108,19 +109,19 @@ class Documents {
 				wp_set_object_terms( $id, array_values( $exist ), $taxonomy );
 			}
 		}
-		$version = self::add_version(
+		$added = self::add_version(
 			$id,
 			$checked,
 			array(
-				'label' => '1',
-				'date'  => wp_date( 'Y-m-d' ),
-				'note'  => '',
+				'label' => '' !== ( $version['label'] ?? '' ) ? $version['label'] : '1',
+				'date'  => '' !== ( $version['date'] ?? '' ) ? $version['date'] : wp_date( 'Y-m-d' ),
+				'note'  => $version['note'] ?? '',
 			),
 			$mode
 		);
-		if ( is_wp_error( $version ) ) {
+		if ( is_wp_error( $added ) ) {
 			wp_delete_post( $id, true );
-			return $version;
+			return $added;
 		}
 		if ( $publish ) {
 			wp_update_post(

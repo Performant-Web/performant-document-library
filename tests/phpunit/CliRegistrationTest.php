@@ -32,6 +32,7 @@ class CliRegistrationTest extends WP_UnitTestCase {
 				'performant-docs add',
 				'performant-docs add-version',
 				'performant-docs expiry',
+				'performant-docs import',
 				'performant-docs list',
 				'performant-docs protection',
 				'performant-docs verify',
