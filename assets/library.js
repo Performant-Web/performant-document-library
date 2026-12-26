@@ -67,12 +67,39 @@
 					}
 					region.innerHTML = data.html;
 					region.removeAttribute( 'aria-busy' );
+					ticks();
 					history.replaceState( null, '', local( dl ) );
 				} )
 				.catch( function () {
 					fallback( dl, link );
 				} );
 		}
+
+		var zip = box.querySelector( '.perfdocs-zip' );
+
+		// The zip form (F11): the button waits for a tick, and ten ticks is the most.
+		function ticks() {
+			if ( ! zip ) {
+				return;
+			}
+			var note = zip.querySelector( '.perfdocs-zip__note' );
+			var boxes = box.querySelectorAll( 'input[name="perfdocs_zip[]"]' );
+			var count = Array.prototype.filter.call( boxes, function ( b ) {
+				return b.checked;
+			} ).length;
+			Array.prototype.forEach.call( boxes, function ( b ) {
+				b.disabled = count >= 10 && ! b.checked;
+			} );
+			zip.querySelector( 'button' ).disabled = count < 1;
+			note.textContent = count >= 10 ? note.dataset.max : '';
+		}
+
+		box.addEventListener( 'change', function ( event ) {
+			if ( event.target.name === 'perfdocs_zip[]' ) {
+				ticks();
+			}
+		} );
+		ticks();
 
 		form.addEventListener( 'submit', function ( event ) {
 			event.preventDefault();

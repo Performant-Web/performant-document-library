@@ -68,6 +68,7 @@ class Query {
 			'open_in_browser' => self::flag( $raw['open_in_browser'] ?? null, false ),
 			'per_page_choice' => self::flag( $raw['per_page_choice'] ?? null, false ),
 			'detail'          => self::flag( $raw['detail'] ?? null, false ),
+			'zip'             => self::flag( $raw['zip'] ?? null, false ),
 		);
 	}
 

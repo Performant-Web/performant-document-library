@@ -19,18 +19,21 @@ class LibraryTable {
 	 * @param string[]                         $columns The block's columns, in order.
 	 * @param bool                             $open    Open PDFs and images in the browser.
 	 * @param array<string, string>            $labels  Labels.
+	 * @param int                              $zip     The library's zip form number (F11); 0 for no checkboxes.
 	 */
-	public static function render( array $rows, array $columns, bool $open, array $labels ): string {
+	public static function render( array $rows, array $columns, bool $open, array $labels, int $zip = 0 ): string {
 		if ( in_array( 'details', $columns, true ) && ! array_filter( array_column( $rows, 'details' ) ) ) {
 			$columns = array_values( array_diff( $columns, array( 'details' ) ) );
 		}
-		$html = '<table class="perfdocs-table"><thead><tr><th scope="col">' . esc_html( $labels['col_title'] ) . '</th>';
+		$html = '<table class="perfdocs-table"><thead><tr>'
+			. ( $zip ? '<th scope="col"><span class="screen-reader-text">' . esc_html( $labels['zip_col'] ) . '</span></th>' : '' )
+			. '<th scope="col">' . esc_html( $labels['col_title'] ) . '</th>';
 		foreach ( $columns as $column ) {
 			$html .= '<th scope="col">' . esc_html( $labels[ 'col_' . $column ] ) . '</th>';
 		}
 		$html .= '<th scope="col"><span class="screen-reader-text">' . esc_html( $labels['download'] ) . '</span></th></tr></thead><tbody>';
 		foreach ( $rows as $row ) {
-			$html .= self::row( $row, $columns, $open, $labels );
+			$html .= self::row( $row, $columns, $open, $labels, $zip );
 		}
 		return $html . '</tbody></table>';
 	}
@@ -42,8 +45,9 @@ class LibraryTable {
 	 * @param string[]              $columns Columns.
 	 * @param bool                  $open    Open in the browser.
 	 * @param array<string, string> $labels  Labels.
+	 * @param int                   $zip     Zip form number; 0 for none.
 	 */
-	private static function row( array $row, array $columns, bool $open, array $labels ): string {
+	private static function row( array $row, array $columns, bool $open, array $labels, int $zip = 0 ): string {
 		$description = self::description( $row );
 		$title       = '<td data-label="' . esc_attr( $labels['col_title'] ) . '">' . self::title( $row )
 			. ( '' === $description ? '' : '<p>' . esc_html( $description ) . '</p>' ) . '</td>';
@@ -53,7 +57,20 @@ class LibraryTable {
 			$cells .= '<td data-label="' . esc_attr( $labels[ 'col_' . $column ] ) . '">' . $cell . '</td>';
 		}
 		$cells .= '<td data-label="' . esc_attr( $labels['download'] ) . '">' . self::link( $row, $open, $labels ) . '</td>';
-		return '<tr>' . $title . $cells . '</tr>';
+		$select = $zip ? '<td data-label="' . esc_attr( $labels['zip_col'] ) . '">' . self::checkbox( $row, $zip, $labels ) . '</td>' : '';
+		return '<tr>' . $select . $title . $cells . '</tr>';
+	}
+
+	/**
+	 * A document's zip checkbox, tied to the library's second form (F11).
+	 *
+	 * @param array<string, mixed>  $row    Row.
+	 * @param int                   $zip    Zip form number.
+	 * @param array<string, string> $labels Labels.
+	 */
+	public static function checkbox( array $row, int $zip, array $labels ): string {
+		return '<input type="checkbox" name="perfdocs_zip[]" value="' . (int) $row['id'] . '" form="perfdocs-zip-' . $zip . '" aria-label="'
+			. esc_attr( sprintf( $labels['zip_select'], (string) $row['title'] ) ) . '">';
 	}
 
 	/**

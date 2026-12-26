@@ -23,11 +23,12 @@ class LibraryCards {
 	 * @param bool                             $open    Open PDFs and images in the browser.
 	 * @param int                              $columns Columns, 1 to 6.
 	 * @param array<string, string>            $labels  Labels.
+	 * @param int                              $zip     The library's zip form number (F11); 0 for no checkboxes.
 	 */
-	public static function render( array $rows, array $card, bool $open, int $columns, array $labels ): string {
+	public static function render( array $rows, array $card, bool $open, int $columns, array $labels, int $zip = 0 ): string {
 		$html = '<ul class="perfdocs-cards perfdocs-cols-' . (int) max( 1, min( 6, $columns ) ) . '" role="list">';
 		foreach ( $rows as $row ) {
-			$html .= self::card( $row, $card, $open, $labels );
+			$html .= self::card( $row, $card, $open, $labels, $zip );
 		}
 		return $html . '</ul>';
 	}
@@ -39,9 +40,11 @@ class LibraryCards {
 	 * @param string[]              $card   Items.
 	 * @param bool                  $open   Open in the browser.
 	 * @param array<string, string> $labels Labels.
+	 * @param int                   $zip    Zip form number; 0 for none.
 	 */
-	private static function card( array $row, array $card, bool $open, array $labels ): string {
-		$html = '<li class="perfdocs-card"><p class="perfdocs-card__title">' . LibraryTable::title( $row ) . '</p>';
+	private static function card( array $row, array $card, bool $open, array $labels, int $zip = 0 ): string {
+		$html = '<li class="perfdocs-card">' . ( $zip ? '<p class="perfdocs-card__select">' . LibraryTable::checkbox( $row, $zip, $labels ) . '</p>' : '' )
+			. '<p class="perfdocs-card__title">' . LibraryTable::title( $row ) . '</p>';
 		foreach ( $card as $item ) {
 			$text = self::item( $row, $item, $labels );
 			if ( '' !== $text ) {

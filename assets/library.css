@@ -41,3 +41,6 @@
 .perfdocs-library .perfdocs-folder__name{display:block;font-weight:600}
 .perfdocs-library .perfdocs-folder__count{display:block;opacity:.8}
 .perfdocs-library .perfdocs-cards+.perfdocs-count,.perfdocs-library .perfdocs-cards+.perfdocs-table{margin-top:1em}
+.perfdocs-library .perfdocs-zip{margin-top:1em}
+.perfdocs-library .perfdocs-zip__note{margin:.5em 0 0}
+.perfdocs-library .perfdocs-card__select{margin:0}
