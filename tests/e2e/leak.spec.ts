@@ -1,11 +1,13 @@
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { request as playwrightRequest } from '@playwright/test';
 import type { Browser, BrowserContext } from '@playwright/test';
-import { wpCli } from './utils/debug-log';
+import { testsCli, wpCli } from './utils/debug-log';
 import { lab, labStoredNames, recordResponses, type RecordedResponse } from './utils/lab';
 import { setPluginStatus } from './utils/main-flow';
 import { submitLoginForm } from './utils/login';
-import { clearSmallFixture, fixtureDocs, getPermalinks, loadSmallFixture, makeSubscriber, removeSubscriber, setPermalinks, SUBSCRIBER, type FixtureDoc } from './utils/fixture';
+import { clearV02Fixture, fixtureDocs, getPermalinks, loadSmallFixture, loadV02Fixture, setPermalinks, V02_USERS, type FixtureDoc } from './utils/fixture';
+
+type Who = 'visitor' | 'subscriber' | 'editor' | 'administrator';
 
 // SPEC Must never 1 and §12: no response of ours shows a stored file's own address. Every surface named in
 // Must never 1 is listed here: the library page (with its search and page links), both REST routes, our screen's
@@ -20,9 +22,25 @@ function paths( docs: FixtureDoc[], sitemaps: string[], library: string[] ): str
 	return list;
 }
 
-// The library page as a visitor sees it: its search and its second page, each a page address of its own.
-function libraryPaths( pagePath: string ): string[] {
-	return [ pagePath, `${ pagePath }?dl_s=ab-1234`, `${ pagePath }?dl_page=2` ];
+// The library pages as a visitor sees them (SPEC §12 v0.2): the table page with its search and second page; the grid
+// page with the size choice, `dl_per=50` and the view (`dl_doc`, for a listed and a not-listed document); the folders page,
+// top level and inside a category.
+export type LibraryPages = { table: string; grid: string; folders: string; listed: number; roles: number; notListed: number; category: number };
+
+function libraryPaths( pages: LibraryPages ): string[] {
+	const { table, grid, folders } = pages;
+	return [
+		table,
+		`${ table }?dl_s=ab-1234`,
+		`${ table }?dl_page=2`,
+		grid,
+		`${ grid }?dl_per=50`,
+		`${ grid }?dl_doc=${ pages.listed }`,
+		`${ grid }?dl_doc=${ pages.roles }`,
+		`${ grid }?dl_doc=${ pages.notListed }`,
+		folders,
+		`${ folders }?dl_cat=${ pages.category }`,
+	];
 }
 
 function adminPaths( docs: FixtureDoc[] ): string[] {
@@ -78,12 +96,46 @@ async function sitemaps( baseURL: string ): Promise< string[] > {
 	return [ ...index.matchAll( /<loc>([^<]+)<\/loc>/g ) ].map( ( match ) => new URL( match[ 1 ] ).pathname + new URL( match[ 1 ] ).search );
 }
 
-async function recordAs( browser: Browser, who: 'visitor' | 'subscriber' | 'administrator', baseURL: string, docs: FixtureDoc[], adminState: string | undefined, library: string[] ): Promise< RecordedResponse[] > {
+// The entry names of a zip, read from its central directory (the body is latin1, one character per byte).
+function zipEntryNames( body: string ): string[] {
+	const end = body.lastIndexOf( 'PK\x05\x06' );
+	if ( end < 0 ) {
+		return [];
+	}
+	const u16 = ( at: number ) => body.charCodeAt( at ) | ( body.charCodeAt( at + 1 ) << 8 );
+	const u32 = ( at: number ) => ( u16( at ) | ( u16( at + 2 ) << 16 ) ) >>> 0;
+	const names: string[] = [];
+	let at = u32( end + 16 );
+	for ( let n = u16( end + 10 ); n > 0 && body.startsWith( 'PK\x01\x02', at ); n-- ) {
+		const length = u16( at + 28 );
+		names.push( Buffer.from( body.slice( at + 46, at + 46 + length ), 'latin1' ).toString( 'utf8' ) );
+		at += 46 + length + u16( at + 30 ) + u16( at + 32 );
+	}
+	return names;
+}
+
+/** The answers that need more than a page visit: Range requests (206, 416), the zip of two documents and its entry names. */
+async function recordSpecial( context: BrowserContext, docs: FixtureDoc[] ): Promise< { log: RecordedResponse[]; zip: RecordedResponse | undefined } > {
+	const api = context.request;
+	const log = recordResponses( api );
+	const title = ( name: string ) => docs.find( ( doc ) => name === doc.title )!;
+	await api.get( `/?perfdocs_doc=${ title( 'Pump service manual' ).id }`, { headers: { Range: 'bytes=0-9' }, failOnStatusCode: false } );
+	await api.get( `/?perfdocs_doc=${ title( 'Pump service manual' ).id }`, { headers: { Range: 'bytes=999999999-' }, failOnStatusCode: false } );
+	await api.get( `/?perfdocs_zip=${ title( 'Pump installation manual' ).id },${ title( 'Pump price list' ).id }`, { failOnStatusCode: false } );
+	const zip = log.find( ( response ) => new URL( response.url ).searchParams.has( 'perfdocs_zip' ) );
+	if ( zip && 200 === zip.status ) {
+		// The entry names, as one more answer for the detector to read.
+		log.push( { url: `${ zip.url } (entry names)`, status: 200, headers: {}, body: zipEntryNames( zip.body ).join( '\n' ) } );
+	}
+	return { log, zip };
+}
+
+async function recordAs( browser: Browser, who: Who, baseURL: string, docs: FixtureDoc[], adminState: string | undefined, library: string[] ): Promise< { log: RecordedResponse[]; zip: RecordedResponse | undefined } > {
 	const options = { baseURL, storageState: 'administrator' === who ? adminState : undefined };
 	const context = await browser.newContext( options );
-	if ( 'subscriber' === who ) {
+	if ( 'subscriber' === who || 'editor' === who ) {
 		const page = await context.newPage();
-		await submitLoginForm( page, SUBSCRIBER.login, SUBSCRIBER.password );
+		await submitLoginForm( page, V02_USERS[ who ].login, V02_USERS[ who ].password );
 		await page.close();
 	}
 	const list = paths( docs, await sitemaps( baseURL ), library );
@@ -93,38 +145,68 @@ async function recordAs( browser: Browser, who: 'visitor' | 'subscriber' | 'admi
 		list.push( ...adminPaths( docs ), `/wp-json/performant-docs/v1/status?_wpnonce=${ nonce }` );
 	}
 	const log = await visit( context, list );
+	const special = await recordSpecial( context, docs );
 	await context.close();
-	return log;
+	return { log: [ ...log, ...special.log ], zip: special.zip };
+}
+
+// Our WP-CLI commands over the v0.2 flows: a two-row CSV import, the Media Library import, an end date, a list by access.
+function cliOutputs(): Record< string, string > {
+	const dir = 'wp-content/perfdocs-leak-csv';
+	testsCli( `rm -rf ${ dir } && mkdir -p ${ dir } && cp wp-content/plugins/performant-document-library/tests/fixtures/documents/files/valve-manual.pdf wp-content/plugins/performant-document-library/tests/fixtures/documents/files/draft-1.pdf ${ dir }/ && printf 'file,title\\nvalve-manual.pdf,Leak CSV one\\ndraft-1.pdf,Leak CSV two\\n' > ${ dir }/import.csv` );
+	const attachments = wpCli( 'post list --post_type=attachment --post_status=inherit --s=perfdocs-v02-media --field=ID' ).trim().split( /\s+/ ).join( ' ' );
+	const docId = fixtureDocs().find( ( doc ) => 'Ended price list' === doc.title )!.id;
+	const out = {
+		import: wpCli( `performant-docs import ${ dir }/import.csv --publish` ),
+		'import-media': wpCli( `performant-docs import-media ${ attachments }` ),
+		expiry: wpCli( `performant-docs expiry ${ docId } --date=2099-01-01` ),
+		'list --access=roles': wpCli( 'performant-docs list --access=roles --format=json' ),
+	};
+	testsCli( `rm -rf ${ dir }` );
+	return out;
 }
 
 test.describe( 'Leak test: no stored name in any response (Must never 1)', () => {
 	let permalinks = '';
 	let library: string[] = [];
-	let libraryId = 0;
+	let pageIds: number[] = [];
 
 	test.beforeAll( async ( { requestUtils } ) => {
 		await setPluginStatus( requestUtils, 'active' );
 		permalinks = getPermalinks();
 		lab( 'on' );
 		loadSmallFixture();
-		makeSubscriber();
-		const page = await requestUtils.rest( {
-			method: 'POST',
-			path: '/wp/v2/pages',
-			data: { title: 'Leak library', status: 'publish', content: '<!-- wp:performant/document-library /-->' },
+		loadV02Fixture();
+		const docs = fixtureDocs();
+		const id = ( title: string ) => docs.find( ( doc ) => title === doc.title )!.id;
+		const category = Number( wpCli( 'term list perfdocs_category --name=Valves --field=term_id' ).trim() );
+		const make = async ( title: string, attrs: Record< string, unknown > ) => {
+			const page = await requestUtils.rest( {
+				method: 'POST',
+				path: '/wp/v2/pages',
+				data: { title, status: 'publish', content: `<!-- wp:performant/document-library ${ JSON.stringify( attrs ) } /-->` },
+			} );
+			pageIds.push( page.id );
+			return new URL( page.link ).pathname;
+		};
+		library = libraryPaths( {
+			table: await make( 'Leak library', {} ),
+			grid: await make( 'Leak library grid', { layout: 'grid', per_page_choice: true, detail: true } ),
+			folders: await make( 'Leak library folders', { layout: 'folders' } ),
+			listed: id( 'Pump service manual' ),
+			roles: id( 'Valve editors sheet' ),
+			notListed: id( 'Draft one' ),
+			category,
 		} );
-		libraryId = page.id;
-		library = libraryPaths( new URL( page.link ).pathname );
 	} );
 
 	test.afterAll( async ( { requestUtils } ) => {
-		if ( libraryId ) {
-			await requestUtils.rest( { method: 'DELETE', path: `/wp/v2/pages/${ libraryId }`, params: { force: true } } );
+		for ( const id of pageIds ) {
+			await requestUtils.rest( { method: 'DELETE', path: `/wp/v2/pages/${ id }`, params: { force: true } } );
 		}
 		lab( 'off' );
-		removeSubscriber();
 		setPermalinks( permalinks );
-		clearSmallFixture();
+		clearV02Fixture();
 	} );
 
 	test( 'the leak check finds a stored name', () => {
@@ -149,12 +231,12 @@ test.describe( 'Leak test: no stored name in any response (Must never 1)', () =>
 		await anonymous.dispose();
 	} );
 
-	for ( const who of [ 'visitor', 'subscriber', 'administrator' ] as const ) {
+	for ( const who of [ 'visitor', 'subscriber', 'editor', 'administrator' ] as const ) {
 		test( `shows nothing to a ${ who }`, async ( { baseURL, browser }, testInfo ) => {
 			const parts = fragments( labStoredNames() );
 			expect( parts.length ).toBeGreaterThan( 0 );
 			const adminState = process.env.STORAGE_STATE_PATH;
-			const log = await recordAs( browser, who, baseURL!, fixtureDocs(), adminState, library );
+			const { log, zip } = await recordAs( browser, who, baseURL!, fixtureDocs(), adminState, library );
 			expect( log.length ).toBeGreaterThan( 10 );
 			expect( answer( log, '/wp-json/performant-docs/v1/documents' )?.status, 'the documents answer' ).toBe( 200 );
 			if ( 'administrator' === who ) {
@@ -163,6 +245,10 @@ test.describe( 'Leak test: no stored name in any response (Must never 1)', () =>
 			} else {
 				expect( answer( log, '/wp-json/performant-docs/v1/status' )?.status, 'the status answer' ).toBe( 401 );
 			}
+			expect( log.filter( ( response ) => 206 === response.status ).length, 'a Range request answered 206' ).toBeGreaterThan( 0 );
+			expect( log.filter( ( response ) => 416 === response.status ).length, 'a Range request answered 416' ).toBeGreaterThan( 0 );
+			expect( zip?.status, 'the zip of two documents' ).toBe( 200 );
+			expect( log.find( ( response ) => response.url.endsWith( '(entry names)' ) )?.body.split( '\n' ).filter( Boolean ), 'two entries in the zip' ).toHaveLength( 2 );
 			expect( leaks( log, parts ) ).toEqual( [] );
 			testInfo.annotations.push( { type: 'responses', description: String( log.length ) } );
 		} );
@@ -176,6 +262,15 @@ test.describe( 'Leak test: no stored name in any response (Must never 1)', () =>
 		for ( const command of [ 'performant-docs list --format=json', 'performant-docs verify', 'performant-docs protection' ] ) {
 			const output = wpCli( command );
 			expect( leaks( [ { url: `wp ${ command }`, status: 200, headers: {}, body: output } ], parts ), command ).toEqual( [] );
+		}
+	} );
+
+	test( 'the v0.2 WP-CLI commands show nothing', () => {
+		const outputs = cliOutputs();
+		const parts = fragments( labStoredNames() ); // After the imports: their new stored names count too.
+		for ( const [ command, body ] of Object.entries( outputs ) ) {
+			expect( body.trim(), `wp performant-docs ${ command } printed something` ).not.toBe( '' );
+			expect( leaks( [ { url: `wp performant-docs ${ command }`, status: 200, headers: {}, body } ], parts ), command ).toEqual( [] );
 		}
 	} );
 } );

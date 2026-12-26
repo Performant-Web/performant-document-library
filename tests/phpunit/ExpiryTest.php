@@ -51,4 +51,21 @@ class ExpiryTest extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 		$this->assertFalse( current_user_can( 'edit_post_meta', $id, DocumentType::META_EXPIRES ) );
 	}
+
+	public function test_a_trashed_document_keeps_its_end_date_and_restores_its_status() {
+		$id = $this->doc( wp_date( 'Y-m-d', strtotime( '-1 day' ) ) );
+		wp_update_post(
+			array(
+				'ID'          => $id,
+				'post_status' => 'draft',
+			)
+		);
+		wp_trash_post( $id );
+		$this->assertSame( 'trash', get_post_status( $id ) );
+		$this->assertSame( wp_date( 'Y-m-d', strtotime( '-1 day' ) ), Expiry::date( $id ), 'the end date is kept in the trash' );
+
+		wp_untrash_post( $id );
+		$this->assertSame( 'draft', get_post_status( $id ), 'F1: the earlier status comes back' );
+		$this->assertSame( wp_date( 'Y-m-d', strtotime( '-1 day' ) ), Expiry::date( $id ) );
+	}
 }

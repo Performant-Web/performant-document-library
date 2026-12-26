@@ -10,6 +10,24 @@ export function clearSmallFixture(): void {
 	testsCli( `wp eval 'require "wp-content/plugins/performant-document-library/tests/fixtures/documents/load.php"; perfdocs_fixture_clear();'` );
 }
 
+export const SUBSCRIBER = { login: 'perfdocs-leak-subscriber', password: 'perfdocs-leak-Subscriber-1!' };
+
+/** The v0.2 fixture (SPEC §12) on top of the small one: a roles document, two with end dates, attachments, three users. */
+export function loadV02Fixture(): void {
+	wpCli( 'eval-file wp-content/plugins/performant-document-library/tests/fixtures/documents-v02/load.php v02' );
+}
+
+export function clearV02Fixture(): void {
+	testsCli( `wp eval 'require "wp-content/plugins/performant-document-library/tests/fixtures/documents-v02/load.php"; perfdocs_fixture_v02_clear();'` );
+}
+
+/** The fixed logins of the v0.2 fixture's users. */
+export const V02_USERS = {
+	subscriber: SUBSCRIBER,
+	editor: { login: 'perfdocs-v02-editor', password: 'perfdocs-v02-Editor-1!' },
+	administrator: { login: 'perfdocs-v02-administrator', password: 'perfdocs-v02-Admin-1!' },
+};
+
 export type FixtureDoc = {
 	id: number;
 	title: string;
@@ -23,7 +41,6 @@ export function fixtureDocs(): FixtureDoc[] {
 	return JSON.parse( testsCli( 'wp eval-file wp-content/plugins/performant-document-library/tests/e2e/fixtures/fixture-docs.php' ) ) as FixtureDoc[];
 }
 
-export const SUBSCRIBER = { login: 'perfdocs-leak-subscriber', password: 'perfdocs-leak-Subscriber-1!' };
 
 /** A subscriber with a fixed login, deleted first when a run left one behind. */
 export function makeSubscriber(): void {

@@ -15,6 +15,7 @@ use Performant\DocumentLibrary\Versions;
 use WP_UnitTestCase;
 
 require_once dirname( __DIR__ ) . '/fixtures/documents/load.php';
+require_once dirname( __DIR__ ) . '/fixtures/documents-v02/load.php';
 
 /**
  * The fixture goes through the product's own add_version().
@@ -158,6 +159,51 @@ class FixtureTest extends WP_UnitTestCase {
 		perfdocs_fixture_small();
 		perfdocs_fixture_small();
 		$this->assertSame( 12, $this->count_posts( 'any' ) + $this->count_posts( 'trash' ) );
+	}
+
+	public function test_v02_fixture_adds_exactly_what_the_spec_lists() {
+		perfdocs_fixture_small();
+		$ids = perfdocs_fixture_v02();
+		$this->assertSame( 15, $this->count_posts( 'any' ) + $this->count_posts( 'trash' ) );
+
+		$this->assertSame( 'roles', DocumentType::access( $ids['roles_doc'] ) );
+		$this->assertSame( array( 'editor' ), \Performant\DocumentLibrary\Access::roles( $ids['roles_doc'] ) );
+		$this->assertSame( 'publish', get_post_status( $ids['roles_doc'] ) );
+		$this->assertContains( $ids['roles_doc'], array_map( 'intval', get_objects_in_term( get_term_by( 'name', 'Valves', DocumentType::CATEGORY )->term_id, DocumentType::CATEGORY ) ) );
+
+		$today = wp_date( 'Y-m-d' );
+		$this->assertSame( wp_date( 'Y-m-d', strtotime( $today . ' -1 day' ) ), get_post_meta( $ids['ended_yesterday'], DocumentType::META_EXPIRES, true ) );
+		$this->assertSame( 'public', DocumentType::access( $ids['ended_yesterday'] ) );
+		$this->assertSame( wp_date( 'Y-m-d', strtotime( $today . ' +1 day' ) ), get_post_meta( $ids['ends_tomorrow'], DocumentType::META_EXPIRES, true ) );
+		$this->assertSame(
+			array(
+				array(
+					'name'  => 'Part number',
+					'value' => 'AB-1234',
+				),
+				array(
+					'name'  => 'Pressure',
+					'value' => '10 bar',
+				),
+			),
+			\Performant\DocumentLibrary\ExtraDetails::read( $ids['ends_tomorrow'] )
+		);
+
+		$this->assertSame( 'application/pdf', get_post_mime_type( $ids['attachment_pdf'] ) );
+		$this->assertStringEndsWith( '.docx', (string) get_post_meta( $ids['attachment_docx'], '_wp_attached_file', true ) );
+		$this->assertStringEndsWith( '.svg', (string) get_post_meta( $ids['attachment_svg'], '_wp_attached_file', true ) );
+		$this->assertStringStartsWith( '..', (string) get_post_meta( $ids['attachment_outside'], '_wp_attached_file', true ) );
+
+		foreach ( array( 'subscriber', 'editor', 'administrator' ) as $role ) {
+			$user = get_user_by( 'id', $ids[ 'user_' . $role ] );
+			$this->assertNotFalse( $user, $role );
+			$this->assertSame( array( $role ), $user->roles );
+			$this->assertSame( perfdocs_fixture_v02_users()[ $role ][0], $user->user_login );
+		}
+
+		perfdocs_fixture_v02_clear();
+		$this->assertFalse( get_user_by( 'login', 'perfdocs-v02-editor' ) );
+		$this->assertNull( get_post( $ids['attachment_pdf'] ) );
 	}
 
 	public function test_large_fixture_shape() {

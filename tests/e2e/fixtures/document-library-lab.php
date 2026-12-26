@@ -12,6 +12,8 @@
  * - memory_limit: a PHP size such as '64M'; a stable-link request (its query has perfdocs_doc) runs under it. The
  *   request's answer carries X-Perfdocs-Lab-Memory-Limit, the limit in force, so the spec can check it.
  *
+ * - zip_max_bytes: an integer; when set, the `perfdocs_zip_max_bytes` filter returns it (the zip's size limit, F11).
+ *
  * Helpers for `wp eval` (the privacy and permissions specs): perfdocs_lab_snapshot() and perfdocs_lab_find().
  *
  * Every stored name a new version gets is appended to wp-content/perfdocs-lab-names.txt (a file, so the
@@ -45,6 +47,18 @@ function perfdocs_lab_hooks( bool $on ): void {
 	$fn( 'rest_pre_dispatch', 'perfdocs_lab_rest_dispatch', 10, 3 );
 	$fn( 'query', 'perfdocs_lab_query' );
 	$fn( 'perfdocs_version_added', 'perfdocs_lab_note_name', 10, 2 );
+	$fn( 'perfdocs_zip_max_bytes', 'perfdocs_lab_zip_max_bytes' );
+}
+
+/**
+ * The zip's size limit, when the switch sets one.
+ *
+ * @param mixed $bytes The limit so far.
+ * @return mixed
+ */
+function perfdocs_lab_zip_max_bytes( $bytes ) {
+	$limit = (int) perfdocs_lab_switch( 'zip_max_bytes', 0 );
+	return $limit > 0 ? $limit : $bytes;
 }
 
 /**

@@ -54,7 +54,20 @@ class UninstallTest extends WP_UnitTestCase {
 		global $wpdb;
 		$wpdb->query( 'DROP TABLE IF EXISTS ' . Versions::table() );
 		Lifecycle::set_up_site();
-		perfdocs_fixture_small();
+		$ids = perfdocs_fixture_small();
+		// The v0.2 meta, on documents that have it.
+		update_post_meta( $ids['valves_manual'], DocumentType::META_ROLE, 'editor' );
+		update_post_meta( $ids['valves_manual'], DocumentType::META_ACCESS, 'roles' );
+		update_post_meta( $ids['valves_spec_a'], DocumentType::META_EXPIRES, '2030-01-31' );
+		\Performant\DocumentLibrary\ExtraDetails::write(
+			$ids['valves_spec_b'],
+			array(
+				array(
+					'name'  => 'Part number',
+					'value' => 'AB-1234',
+				),
+			)
+		);
 		wp_insert_post(
 			array(
 				'post_type'   => DocumentType::POST_TYPE,
@@ -116,10 +129,18 @@ class UninstallTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $wpdb->get_col( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE '%perfdocs%'" ), 'no option with our prefix' );
 	}
 
+	private function meta_count( string $key ): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s", $key ) );
+	}
+
 	public function test_uninstall_deletes_everything() {
 		$this->build();
 		$before = $this->snapshot();
 		$this->assertSame( 13, $before['posts'] );
+		foreach ( array( DocumentType::META_ROLE, DocumentType::META_EXPIRES, DocumentType::META_EXTRA ) as $key ) {
+			$this->assertSame( 1, $this->meta_count( $key ), $key . ' is in place before uninstall' );
+		}
 		$this->assertArrayHasKey( 'notes.txt', $before['files'] );
 		$this->assertSame( 2, $before['notices'], 'the notice and its timeout' );
 		$this->assertGreaterThan( 0, Jobs::next_run( 'cleanup' ) );
@@ -140,6 +161,9 @@ class UninstallTest extends WP_UnitTestCase {
 		$this->assertSame( $before['posts'], $after['posts'] );
 		$this->assertGreaterThanOrEqual( 12, $after['posts'] );
 		$this->assertSame( $before['meta'], $after['meta'] );
+		foreach ( array( DocumentType::META_ROLE, DocumentType::META_EXPIRES, DocumentType::META_EXTRA ) as $key ) {
+			$this->assertSame( 1, $this->meta_count( $key ), $key . ' is kept with Keep data' );
+		}
 		$this->assertSame( $before['terms'], $after['terms'] );
 		$this->assertTrue( $after['table'] );
 		$this->assertSame( $before['rows'], $after['rows'] );
