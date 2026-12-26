@@ -116,12 +116,12 @@ class RangeTest extends WP_UnitTestCase {
 		$this->assertSame( '100', $a->headers['Content-Length'] );
 		$this->assertSame( 'bytes', $a->headers['Accept-Ranges'] );
 		$this->assertSame( substr( $this->bytes, 0, 100 ), $this->body( $a ) );
-		$this->assertTrue( \Performant\DocumentLibrary\Counter::range_counts( array( $a->offset, $a->offset + $a->length - 1 ), 1000 ) );
+		$this->assertTrue( \Performant\DocumentLibrary\Counter::range_counts( array( $a->offset, $a->offset + $a->length - 1 ) ) );
 
 		$a = $this->ask( $doc, array( 'Range' => 'bytes=500-' ) );
 		$this->assertSame( 206, $a->status );
 		$this->assertSame( substr( $this->bytes, 500 ), $this->body( $a ) );
-		$this->assertFalse( \Performant\DocumentLibrary\Counter::range_counts( array( $a->offset, $a->offset + $a->length - 1 ), 1000 ) );
+		$this->assertFalse( \Performant\DocumentLibrary\Counter::range_counts( array( $a->offset, $a->offset + $a->length - 1 ) ) );
 
 		$this->assertSame( substr( $this->bytes, -200 ), $this->body( $this->ask( $doc, array( 'Range' => 'bytes=-200' ) ) ) );
 		$this->assertSame( substr( $this->bytes, 900 ), $this->body( $this->ask( $doc, array( 'Range' => 'bytes=900-5000' ) ) ) );

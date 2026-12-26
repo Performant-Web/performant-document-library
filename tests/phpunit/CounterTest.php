@@ -95,8 +95,8 @@ class CounterTest extends WP_UnitTestCase {
 	}
 
 	public function test_a_range_counts_only_from_byte_zero() {
-		$this->assertTrue( Counter::range_counts( null, 1000 ) );
-		$this->assertTrue( Counter::range_counts( array( 0, 99 ), 1000 ) );
-		$this->assertFalse( Counter::range_counts( array( 500, 999 ), 1000 ) );
+		$this->assertTrue( Counter::range_counts( null ) );
+		$this->assertTrue( Counter::range_counts( array( 0, 99 ) ) );
+		$this->assertFalse( Counter::range_counts( array( 500, 999 ) ) );
 	}
 }
