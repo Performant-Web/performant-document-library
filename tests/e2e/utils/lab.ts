@@ -21,6 +21,7 @@ export type LabSwitches = {
 	rest_refuse_logged_out?: boolean;
 	fail_query?: string;
 	memory_limit?: string;
+	zip_max_bytes?: number;
 };
 
 /** Set the lab's switches (all of them: a key left out is off). */
@@ -35,6 +36,11 @@ export function labStoredNames(): string[] {
 	return testsCli( 'cat wp-content/perfdocs-lab-names.txt 2>/dev/null || true' )
 		.split( '\n' )
 		.filter( ( line ) => line.trim() );
+}
+
+/** Set a document's end date to today plus `days` in the site's time zone (negative for the past) through WP-CLI. */
+export function labSetEndDate( id: number, days: number ): void {
+	wpCli( `eval 'update_post_meta( ${ Math.trunc( id ) }, "_perfdocs_expires", wp_date( "Y-m-d", strtotime( wp_date( "Y-m-d" ) . " ${ days >= 0 ? '+' : '-' }${ Math.abs( Math.trunc( days ) ) } days" ) ) );'` );
 }
 
 export type RecordedResponse = { url: string; status: number; headers: Record< string, string >; body: string };
@@ -58,7 +64,8 @@ export function recordResponses( target: Page | APIRequestContext ): RecordedRes
 		}
 		log.push( { url: response.url(), status: response.status(), headers, body } );
 	};
-	if ( 'on' in target ) {
+	// An APIRequestContext is an event emitter too, but only a page emits 'response' events; it is the one with no fetch().
+	if ( ! ( 'fetch' in target ) ) {
 		( target as Page ).on( 'response', keep );
 	} else {
 		const context = target as APIRequestContext;

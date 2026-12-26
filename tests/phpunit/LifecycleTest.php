@@ -7,6 +7,9 @@
 
 namespace Performant\DocumentLibrary\Tests;
 
+use Performant\DocumentLibrary\Access;
+use Performant\DocumentLibrary\DocumentType;
+use Performant\DocumentLibrary\Expiry;
 use Performant\DocumentLibrary\Lifecycle;
 use Performant\DocumentLibrary\Store;
 use Performant\DocumentLibrary\Versions;
@@ -99,6 +102,67 @@ class LifecycleTest extends WP_UnitTestCase {
 		Lifecycle::migrate( 2 );
 		$this->assertSame( 1, $ran );
 		$this->assertSame( '2', get_option( 'perfdocs_db_version' ) );
+	}
+
+	public function test_upgrade_from_v01_runs_no_migration_and_keeps_every_document() {
+		Lifecycle::activate();
+		// v0.1 documents: the access meta only, none of the v0.2 meta.
+		$public  = self::factory()->post->create(
+			array(
+				'post_type'   => DocumentType::POST_TYPE,
+				'post_status' => 'publish',
+				'meta_input'  => array( DocumentType::META_ACCESS => 'public' ),
+			)
+		);
+		$members = self::factory()->post->create(
+			array(
+				'post_type'   => DocumentType::POST_TYPE,
+				'post_status' => 'publish',
+				'meta_input'  => array( DocumentType::META_ACCESS => 'members' ),
+			)
+		);
+		$ran     = 0;
+		add_filter(
+			'perfdocs_migrations',
+			static function ( $m ) use ( &$ran ) {
+				++$ran;
+				return $m;
+			}
+		);
+
+		Lifecycle::run_migrations(); // The admin_init entry, as an upgraded site runs it.
+
+		$this->assertSame( 0, $ran, 'no migration ran' );
+		$this->assertSame( '1', get_option( 'perfdocs_db_version' ), 'the schema number is unchanged' );
+		$this->assertSame( 'members', DocumentType::access( $members ), 'a members document is still members' );
+		$this->assertSame( 'public', DocumentType::access( $public ) );
+		foreach ( array( $public, $members ) as $id ) {
+			$this->assertFalse( Expiry::is_expired( $id ) );
+			$this->assertSame( array(), Access::roles( $id ) );
+			$this->assertSame( '', get_post_meta( $id, DocumentType::META_EXTRA, true ) );
+		}
+
+		$member = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
+		$this->assertTrue( Access::allows( $public, null ) );
+		$this->assertFalse( Access::allows( $members, null ) );
+		$this->assertTrue( Access::allows( $public, $member ) );
+		$this->assertTrue( Access::allows( $members, $member ) );
+
+		$listed = static fn( $user ) => get_posts(
+			array(
+				'post_type'      => DocumentType::POST_TYPE,
+				'post_status'    => 'publish',
+				'fields'         => 'ids',
+				'posts_per_page' => -1,
+				'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery
+					'relation' => 'AND',
+					Expiry::meta_clause(),
+					Access::meta_clause( $user ),
+				),
+			)
+		);
+		$this->assertEqualsCanonicalizing( array( $public ), $listed( null ), 'a visitor is listed the public one' );
+		$this->assertEqualsCanonicalizing( array( $public, $members ), $listed( $member ), 'a member is listed both' );
 	}
 
 	public function test_privacy_text_is_added() {
