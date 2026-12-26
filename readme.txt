@@ -48,6 +48,7 @@ Yes, with WP-CLI. Whoever runs it is treated as the site's owner.
 * `wp performant-docs add-version <id> <file> [--label=<label>] [--date=<YYYY-MM-DD>] [--note=<note>]` adds a new current version to a document.
 * `wp performant-docs verify [--format=<table|json|csv>]` checks that every kept file is in the store and matches its SHA-256, prints each that fails (`missing` or `changed`) and exits 1 if any does. It also refreshes the list of missing files shown on the Document Library screen.
 * `wp performant-docs expiry <id> (--date=<YYYY-MM-DD> | --clear)` sets or removes a document's end date ("Available until").
+* `wp performant-docs import <csv> [--dry-run] [--publish]` adds one document per row of a CSV file (500 rows at most). Files are read only from the CSV's own folder. A refused row is printed with its line number; the others are still added. `--dry-run` adds nothing.
 * `wp performant-docs protection` runs the folder check and prints `blocked`, `open` or `unknown`.
 
 Each command ends with 0 when everything worked, 1 when something was refused (the rest is still done) and 2 when nothing was done because the command was wrong.
@@ -93,6 +94,7 @@ This plugin connects to no outside service and sends nothing to us or anyone els
 == Changelog ==
 
 = 0.1.0 =
+* New: `wp performant-docs import` adds documents from a CSV file.
 * In development.
 * New: a document's own view with a preview (`detail="true"`): the title links to a view with the description, details, download link and, for an image, the image itself; "Back to the list" returns to the list. A document that is not available says so and asks search engines not to index the address.
 * New: the access rule for documents limited to chosen roles (`_perfdocs_access` = `roles`, one `_perfdocs_role` row per role): only a logged-in user with one of those roles on this site, or a manager, gets the file, sees it in the library or in `[performant_document]`; anyone else logged in gets a 404. Choose them in the editor (a third "Who can download" choice, "Chosen roles"), in "Add several at once", and with WP-CLI `add --access=roles --role=<slugs>`.

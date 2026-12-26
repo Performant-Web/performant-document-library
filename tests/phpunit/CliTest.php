@@ -451,4 +451,53 @@ class CliTest extends WP_UnitTestCase {
 		$this->assertSame( 'roles', $items[0]['access'] );
 		$this->assertSame( array( 'editor' ), get_post_meta( $items[0]['id'], DocumentType::META_ROLE, false ) );
 	}
+
+	private function csv( string $body ): string {
+		file_put_contents( $this->dir . '/rows.csv', $body );
+		return $this->dir . '/rows.csv';
+	}
+
+	public function test_import_adds_two_and_refuses_the_php_row() {
+		wp_insert_term( 'Pumps', DocumentType::CATEGORY );
+		wp_insert_term( 'Manual', DocumentType::TYPE );
+		file_put_contents( $this->dir . '/notes.php', '<?php echo 1;' );
+		$csv    = $this->csv( "file,title,description,categories,types,access,expires\na.pdf,Pump,About,pumps,manual,members,\nb.pdf,Other,,,,,2027-01-31\nnotes.php,N,,,,,\n" );
+		$result = $this->cli->run_import( array( $csv ), array() );
+		$this->assertSame( 1, $result['code'] );
+		$this->assertContains( "Line 4: This file type isn't allowed: .php", $result['lines'] );
+		$this->assertSame( 2, $this->count_docs() );
+		$post = get_posts( array( 'post_type' => DocumentType::POST_TYPE, 'post_status' => 'draft', 'title' => 'Pump' ) )[0]; // phpcs:ignore
+		$this->assertSame( 'members', get_post_meta( $post->ID, DocumentType::META_ACCESS, true ) );
+		$this->assertSame( 'current', Versions::current( $post->ID )->state );
+	}
+
+	public function test_import_dry_run_adds_nothing_and_lists() {
+		$csv    = $this->csv( "file,title\na.pdf,One\nb.pdf,Two\n" );
+		$result = $this->cli->run_import( array( $csv ), array( 'dry-run' => true ) );
+		$this->assertSame( 0, $result['code'] );
+		$this->assertSame( 0, $this->count_docs() );
+		$this->assertSame( 'would add: One (a.pdf)', $result['lines'][0] );
+		$this->assertSame( 'would add: Two (b.pdf)', $result['lines'][1] );
+	}
+
+	public function test_import_refuses_501_rows_or_no_file_column_whole() {
+		$csv = "file\n" . str_repeat( "a.pdf\n", 501 );
+		$this->assertSame( 2, $this->cli->run_import( array( $this->csv( $csv ) ), array() )['code'] );
+		$this->assertSame( 2, $this->cli->run_import( array( $this->csv( "title\nA\n" ) ), array() )['code'] );
+		$this->assertSame( 2, $this->cli->run_import( array( $this->dir . '/none.csv' ), array() )['code'] );
+		$this->assertSame( 0, $this->count_docs() );
+	}
+
+	public function test_import_memory_does_not_grow_with_rows() {
+		$small = "file\n" . str_repeat( "a.pdf\n", 50 );
+		$big   = "file\n" . str_repeat( "a.pdf\n", 500 );
+		$peaks = array();
+		foreach ( array( $small, $big ) as $body ) {
+			memory_reset_peak_usage();
+			$base = memory_get_peak_usage();
+			$this->cli->run_import( array( $this->csv( $body ) ), array( 'dry-run' => true ) );
+			$peaks[] = memory_get_peak_usage() - $base;
+		}
+		$this->assertLessThan( 2 * MB_IN_BYTES, $peaks[1] - $peaks[0] );
+	}
 }
