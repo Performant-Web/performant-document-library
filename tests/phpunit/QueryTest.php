@@ -145,7 +145,7 @@ class QueryTest extends WP_UnitTestCase {
 		perfdocs_fixture_small();
 		$rows = $this->list_for()['rows'];
 		$id   = (int) $rows[0]['id'];
-		$bare = (int) $rows[1]['id'];
+		$bare = $rows[1]['title'];
 		$cur  = (array) Versions::current( $id );
 		$this->assertSame( trim( $cur['file_name'] . ' ' . $cur['label'] ), get_post( $id )->post_excerpt );
 		ExtraDetails::write(
@@ -163,14 +163,28 @@ class QueryTest extends WP_UnitTestCase {
 		);
 		$html = \Performant\DocumentLibrary\Front\LibraryTable::render( $this->list_for( array(), array( 'columns' => 'details' ) )['rows'], array( 'details' ), false, \Performant\DocumentLibrary\Front\Library::labels() );
 		$this->assertStringContainsString( '<th scope="col">Details</th>', $html );
-		$this->assertStringContainsString( 'Part number: AB-1234<br>Pressure: 10 bar</td>', $html );
-		$this->assertStringContainsString( '<td data-label="Details"></td>', $html );
+		$this->assertStringContainsString( 'Part number: AB-1234<br>Pressure: 10 bar</td>', $this->row_titled( $html, get_the_title( $id ) ) );
+		$this->assertStringContainsString( '<td data-label="Details"></td>', $this->row_titled( $html, $bare ) );
 		$this->assertContains( get_the_title( $id ), $this->titles( $this->list_for( array( 'dl_s' => '10 bar' ) ) ) );
 		$this->assertNotContains( get_the_title( $id ), $this->titles( $this->list_for( array( 'dl_s' => 'Pressure' ) ) ) );
 		ExtraDetails::write( $id, array() );
 		$html = \Performant\DocumentLibrary\Front\LibraryTable::render( $this->list_for()['rows'], array( 'details' ), false, \Performant\DocumentLibrary\Front\Library::labels() );
 		$this->assertStringNotContainsString( 'Details', $html );
-		$this->assertNotSame( $bare, 0 );
+	}
+
+	/**
+	 * The rendered table row whose title cell holds the given title.
+	 *
+	 * @param string $html  The table.
+	 * @param string $title The title, unescaped.
+	 */
+	private function row_titled( string $html, string $title ): string {
+		foreach ( explode( '<tr>', $html ) as $row ) {
+			if ( str_contains( $row, '>' . esc_html( $title ) . '<' ) ) {
+				return $row;
+			}
+		}
+		return ''; // Not found: the caller's assertion fails on the empty string.
 	}
 
 	public function test_sort_and_ignored_values() {
