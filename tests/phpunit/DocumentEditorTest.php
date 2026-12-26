@@ -9,6 +9,7 @@ namespace Performant\DocumentLibrary\Tests;
 
 // phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.Security, WordPress.DB -- the tests drive $_POST and real files on purpose.
 
+use Performant\DocumentLibrary\Access;
 use Performant\DocumentLibrary\Admin\DocumentEditor;
 use Performant\DocumentLibrary\Admin\EditorBoxes;
 use Performant\DocumentLibrary\Core\Events;
@@ -654,5 +655,22 @@ class DocumentEditorTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'perfdocs_gone (no longer exists)', $html );
 		$this->assertMatchesRegularExpression( '/value="perfdocs_gone" checked/', $html );
 		$this->assertSame( 'Roles: perfdocs_gone (no longer exists)', EditorBoxes::access_text( $id ) );
+	}
+
+	public function test_a_stored_deleted_role_is_kept_on_save_and_an_unstored_slug_is_dropped() {
+		$id = $this->doc();
+		update_post_meta( $id, DocumentType::META_ACCESS, 'roles' );
+		add_post_meta( $id, DocumentType::META_ROLE, 'editor' );
+		add_post_meta( $id, DocumentType::META_ROLE, 'perfdocs_gone' );
+		$this->with_nonce( $id );
+		$_POST['perfdocs_access'] = 'roles';
+		$_POST['perfdocs_roles']  = array( 'editor', 'perfdocs_gone', 'author_never_stored' );
+		$this->save( $id );
+		$this->assertSame( array(), $this->messages() );
+		$this->assertSame( 'roles', DocumentType::access( $id ) );
+		$this->assertSame( array( 'editor', 'perfdocs_gone' ), get_post_meta( $id, DocumentType::META_ROLE, false ) );
+		$_POST['perfdocs_roles'] = array( 'perfdocs_gone' );
+		$this->save( $id );
+		$this->assertSame( array( 'perfdocs_gone' ), get_post_meta( $id, DocumentType::META_ROLE, false ) );
 	}
 }
