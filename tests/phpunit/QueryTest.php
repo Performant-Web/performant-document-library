@@ -100,6 +100,22 @@ class QueryTest extends WP_UnitTestCase {
 		$this->assertContains( $title, $this->titles( $this->list_for() ) );
 	}
 
+	public function test_expired_members_document_is_left_out_for_a_subscriber() {
+		perfdocs_fixture_small();
+		$expired = perfdocs_fixture_document( 'Expired members sheet', 'publish', 'members', '2026-02-01' );
+		perfdocs_fixture_version( $expired, dirname( __DIR__ ) . '/fixtures/documents/files/AB-1234-datasheet.pdf', 'expired.pdf', '2026-02-01' );
+		update_post_meta( $expired, DocumentType::META_EXPIRES, wp_date( 'Y-m-d', strtotime( '-1 day' ) ) );
+		$current = perfdocs_fixture_document( 'Current members sheet', 'publish', 'members', '2026-02-01' );
+		perfdocs_fixture_version( $current, dirname( __DIR__ ) . '/fixtures/documents/files/AB-1234-datasheet.pdf', 'current.pdf', '2026-02-01' );
+		update_post_meta( $current, DocumentType::META_EXPIRES, wp_date( 'Y-m-d', strtotime( '+1 day' ) ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$titles = $this->titles( $this->list_for() );
+		$this->assertNotContains( 'Expired members sheet', $titles );
+		$this->assertContains( 'Current members sheet', $titles );
+		$this->assertSame( 10, $this->list_for()['total'] );
+	}
+
 	public function test_category_and_type_choices() {
 		perfdocs_fixture_small();
 		$pumps  = $this->term_id( 'Pumps', DocumentType::CATEGORY );

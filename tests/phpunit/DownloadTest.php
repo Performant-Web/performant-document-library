@@ -136,7 +136,10 @@ class DownloadTest extends WP_UnitTestCase {
 		update_post_meta( $doc, DocumentType::META_EXPIRES, wp_date( 'Y-m-d', strtotime( '-1 day' ) ) );
 		$this->assertSame( 404, $this->ask( $doc )->status );
 		$this->assertSame( 404, $this->ask( $doc, 'subscriber' )->status );
-		$this->assertSame( 200, $this->ask( $doc, 'administrator' )->status );
+		$admin = $this->ask( $doc, 'administrator' );
+		$this->assertSame( 200, $admin->status );
+		$this->assertTrue( $admin->is_manager );
+		$this->assertFalse( Counter::should_count( 'GET', $admin->is_manager, 'Mozilla/5.0', $doc, $admin->version_id ) );
 		$this->assertSame( 'publish', get_post_status( $doc ) );
 		$this->assertTrue( Store::readable( $name ) );
 		update_post_meta( $doc, DocumentType::META_EXPIRES, wp_date( 'Y-m-d' ) );
