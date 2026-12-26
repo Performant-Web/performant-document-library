@@ -146,6 +146,29 @@ class ImporterTest extends WP_UnitTestCase {
 		$this->assertNotSame( '', Importer::scan( $this->dir . '/in/x.csv' )['error'] );
 	}
 
+	public function test_a_published_import_with_a_description_keeps_one_current_version() {
+		$file = wp_upload_dir()['path'] . '/desc-' . wp_generate_password( 6, false ) . '.pdf';
+		wp_mkdir_p( dirname( $file ) );
+		copy( $this->dir . '/secret.pdf', $file );
+
+		$id = self::factory()->attachment->create(
+			array(
+				'file'           => $file,
+				'post_content'   => 'Pump sheet, rev B',
+				'post_mime_type' => 'application/pdf',
+			)
+		);
+
+		$doc = Importer::from_attachment( $id, array(), 'public', array(), true );
+		$this->assertIsInt( $doc );
+		$this->assertSame( 'publish', get_post_status( $doc ) );
+		$this->assertSame( 'Pump sheet, rev B', get_post_field( 'post_content', $doc ) );
+		$versions = Versions::for_document( $doc );
+		$this->assertCount( 1, $versions );
+		$this->assertSame( 'current', $versions[0]->state );
+		wp_delete_post( $id, true );
+	}
+
 	public function test_an_attachment_at_the_cap_is_refused_with_the_cap_message() {
 		$ids = array();
 		foreach ( array( 'one', 'two' ) as $name ) {

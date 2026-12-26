@@ -133,6 +133,7 @@ class MediaImportTest extends WP_UnitTestCase {
 		$meta = get_post_meta( $pdf );
 		$file = get_attached_file( $pdf );
 		$hash = md5_file( $file );
+		$bins = $this->bin_count();
 
 		$_POST = array(
 			'perfdocs_media'   => array( (string) $pdf, (string) $doc, (string) $svg ),
@@ -143,9 +144,13 @@ class MediaImportTest extends WP_UnitTestCase {
 
 		$docs = $this->docs();
 		$this->assertCount( 2, $docs );
+		$stored = array();
 		foreach ( $docs as $d ) {
 			$this->assertSame( 'publish', $d->post_status );
 			$this->assertSame( array( $term ), wp_get_object_terms( $d->ID, DocumentType::CATEGORY, array( 'fields' => 'ids' ) ) );
+			foreach ( Versions::for_document( $d->ID ) as $row ) {
+				$stored[] = substr( (string) $row->stored_name, 0, 32 );
+			}
 		}
 		$notes = $this->notices();
 		$this->assertStringContainsString( '2 added, 1 refused.', $notes );
@@ -153,6 +158,36 @@ class MediaImportTest extends WP_UnitTestCase {
 		$this->assertSame( 'attachment', get_post_type( $pdf ) );
 		$this->assertSame( $meta, get_post_meta( $pdf ) );
 		$this->assertSame( $hash, md5_file( $file ) );
+
+		$this->assertCount( 2, $stored );
+		$html = $this->render_section();
+		foreach ( $stored as $hex ) {
+			$this->assertStringNotContainsString( $hex, $notes );
+			$this->assertStringNotContainsString( $hex, $html );
+		}
+		$this->assertSame( $bins + 2, $this->bin_count() );
+		foreach ( (array) scandir( Store::dir() ) as $name ) {
+			if ( in_array( $name, array( '.', '..', '.htaccess', 'index.php' ), true ) ) {
+				continue;
+			}
+			$this->assertMatchesRegularExpression( '/^[0-9a-f]{32}\.bin$/D', (string) $name );
+		}
+	}
+
+	/**
+	 * How many .bin files the store holds now (0 before the folder exists).
+	 */
+	private function bin_count(): int {
+		return is_dir( Store::dir() ) ? count( (array) glob( Store::dir() . '/*.bin' ) ) : 0;
+	}
+
+	/**
+	 * The Media Library section as the screen prints it.
+	 */
+	private function render_section(): string {
+		ob_start();
+		MediaImport::render();
+		return (string) ob_get_clean();
 	}
 
 	public function test_a_file_outside_uploads_or_inside_our_store_is_refused() {
