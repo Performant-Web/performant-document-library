@@ -290,7 +290,7 @@ class Lifecycle {
 			}
 			delete_option( $taxonomy . '_children' ); // WordPress's cache of a hierarchical taxonomy's tree.
 		}
-		$wpdb->query( 'DROP TABLE IF EXISTS ' . Versions::table() ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.NotPrepared -- our own table name.
+		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', Versions::table() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- %i quotes our own table name.
 		Store::remove_all();
 		foreach ( array( 'perfdocs_db_version', 'perfdocs_keep_data', 'perfdocs_events' ) as $option ) {
 			delete_option( $option );
