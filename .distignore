@@ -3,6 +3,10 @@
 .github
 .gitignore
 .distignore
+bin
+docs
+.dev.env
+SECURITY.md
 .wp-env.json
 .wp-env.override.json
 .phpunit.result.cache

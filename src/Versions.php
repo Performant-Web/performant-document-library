@@ -359,8 +359,7 @@ class Versions {
 	 */
 	public static function count_download( int $id ): bool {
 		global $wpdb;
-		$table = self::table();
-		$done  = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET downloads = downloads + 1 WHERE id = %d", $id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$done = $wpdb->query( $wpdb->prepare( 'UPDATE %i SET downloads = downloads + 1 WHERE id = %d', self::table(), $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- one statement; %i quotes our table name.
 		return false !== $done;
 	}
 
