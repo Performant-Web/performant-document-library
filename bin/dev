@@ -255,6 +255,34 @@ sed -e "s/youremptytestdbnamehere/wordpress_test/" \
 SH
 }
 
+# The factory conflict set (QUALITY §1 and §6, SPEC §11, #217), installed and
+# left inactive: tests/e2e/alongside.spec.ts activates each one it needs.
+# Already installed ones are skipped. Without downloads.wordpress.org the
+# stack still comes up, with a warning, and that spec fails until they are there.
+CONFLICT_SET="classic-editor elementor wordpress-seo litespeed-cache"
+
+install_conflict_set() {
+	# One line per plugin in the job log, so a run shows how the conflict set was installed.
+	local slug version missing=()
+	for slug in $CONFLICT_SET; do
+		if wpcli plugin is-installed "$slug" >/dev/null 2>&1; then
+			version="$(wpcli plugin get "$slug" --field=version 2>/dev/null | tr -d '\r')"
+			echo "bin/dev: conflict set: $slug ${version:-?} (already installed)"
+		else
+			missing+=("$slug")
+		fi
+	done
+	[ ${#missing[@]} -gt 0 ] || return 0
+	if ! wpcli plugin install "${missing[@]}" >/dev/null 2>&1; then
+		echo "bin/dev: couldn't install ${missing[*]} (it needs downloads.wordpress.org); tests/e2e/alongside.spec.ts needs them." >&2
+		return 0
+	fi
+	for slug in "${missing[@]}"; do
+		version="$(wpcli plugin get "$slug" --field=version 2>/dev/null | tr -d '\r')"
+		echo "bin/dev: conflict set: $slug ${version:-?} (installed from wordpress.org)"
+	done
+}
+
 install_site() {
 	local u
 	u="$(url)"
@@ -274,6 +302,7 @@ install_site() {
 		wpcli plugin activate action-scheduler "${network[@]}" >/dev/null
 	fi
 	wpcli plugin activate performant-document-library "${network[@]}" >/dev/null
+	install_conflict_set
 	# Query Monitor: in the image, for people looking at the dev site.
 	if wpcli plugin is-installed query-monitor >/dev/null 2>&1; then
 		if [ "$QUERY_MONITOR" = on ]; then
