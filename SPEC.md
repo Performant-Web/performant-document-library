@@ -82,8 +82,8 @@ This is a well-served category. We do not try to match the leaders on selling, l
 | *Paid version:* bulk upload | v0.1: add several files at once, and from the command line | F3, F6 |
 | *Paid version:* version control | v0.1 | F1, F2 |
 | *Paid version:* filter dropdowns; file size and type columns | v0.1 | F4 |
-| *Paid version:* private libraries by password, role or user | v0.1: "Logged-in users only" per document; by role, user or password later | F1, F2 |
-| *Paid version:* CSV import, importing Media Library files, folders layout, a page per document, multi-file zip download, document preview, audio and video players, custom fields, document expiry | later | §7 |
+| *Paid version:* private libraries by password, role or user | v0.1: "Logged-in users only" per document; by role, user or password later (v0.2: see Parity, v0.2 below) | F1, F2 |
+| *Paid version:* CSV import, importing Media Library files, folders layout, a page per document, multi-file zip download, document preview, audio and video players, custom fields, document expiry | later (v0.2: see Parity, v0.2 below) | §7 |
 | *Paid version:* files hosted on Dropbox, Google Drive or Office 365 | not doing: files stay on the site | §7 |
 | *Paid version:* lead capture before download | not doing (v1) | §7 |
 
