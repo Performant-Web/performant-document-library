@@ -149,7 +149,7 @@ The plugin does the whole job of publishing a library of documents for one site,
 - **Showing a PDF inside the page (a viewer).** This plugin links to the file. With "open in the browser" on, the visitor's browser shows a PDF with its own viewer. The `perfdocs_row_link` filter lets another plugin change what the link does.
 - **Files on Dropbox, Google Drive or another service:** files stay on the site (Must never 8).
 - **Old versions offered to visitors.** Visitors get the current version; earlier ones are for the owner. Offered to visitors later if support asks for it.
-- **Access by role, by user or by password; a page per document; grid and folder layouts; CSV import; importing from the Media Library; zip of several files; expiry dates; search inside files; resumable downloads (`Range`) and handing files to the web server (`X-Sendfile`, `X-Accel-Redirect`):** each is a parity row marked later or a known limit; added from support requests.
+- **Access by user or by password; a page per document; search inside files; handing files to the web server (`X-Sendfile`, `X-Accel-Redirect`):** each is a parity row marked later or a known limit; added from support requests. (Access by role, the grid and folder layouts, CSV and Media Library import, the zip, expiry dates and resumable downloads are in the v0.2 table below and ship in this release, so they are not listed here.)
 - **Selling files, licences, download limits per user:** a different product.
 
 **Scope in v0.2.** Everything in the v0.1 table stays. v0.2 adds, all free, each one marked **v0.2** (the planner files its issues once SPEC.md merges; they do not wait for the v0.1 release):
