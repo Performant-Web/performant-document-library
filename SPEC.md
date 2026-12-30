@@ -82,8 +82,9 @@ This is a well-served category. We do not try to match the leaders on selling, l
 | *Paid version:* bulk upload | v0.1: add several files at once, and from the command line | F3, F6 |
 | *Paid version:* version control | v0.1 | F1, F2 |
 | *Paid version:* filter dropdowns; file size and type columns | v0.1 | F4 |
-| *Paid version:* private libraries by password, role or user | v0.1: "Logged-in users only" per document; by role, user or password later (v0.2: see Parity, v0.2 below) | F1, F2 |
-| *Paid version:* CSV import, importing Media Library files, folders layout, a page per document, multi-file zip download, document preview, audio and video players, custom fields, document expiry | later (v0.2: see Parity, v0.2 below) | §7 |
+| *Paid version:* private libraries by password, role or user | v0.1: "Logged-in users only" per document; by role in v0.2 (F9); by user later; by password not doing (#196) (see Parity, v0.2 below) | F1, F2 |
+| *Paid version:* CSV import, importing Media Library files, folders layout, a page per document, multi-file zip download, document preview, custom fields, document expiry | later (v0.2: see Parity, v0.2 below) | §7 |
+| *Paid version:* audio and video players | not doing (#197): Must never 6 stands | §7 |
 | *Paid version:* files hosted on Dropbox, Google Drive or Office 365 | not doing: files stay on the site | §7 |
 | *Paid version:* lead capture before download | not doing (v1) | §7 |
 
@@ -95,7 +96,7 @@ This is a well-served category. We do not try to match the leaders on selling, l
 | *Paid version:* folders layout | **v0.2**: categories shown as folders | F7 |
 | Documents per page, and visitors can change it | **v0.2**: the visitor's own choice, kept in the address only | F8 |
 | *Paid version:* private libraries by role | **v0.2**: a document can be limited to chosen roles | F9 |
-| *Paid version:* private libraries by user, or by password | not in v0.2: stores users or visitor state; for Mike's decision (PR description) | — |
+| *Paid version:* private libraries by user, or by password | by user: later, not yet (roles cover it, F9); by password: not doing in the free plugin (needs visitor state, Must never 3). Lead, 2026-12-26 (#196) | — |
 | *Paid version:* a page per document | **v0.2**: a document's own view inside the library's page, with no new post type or address | F10 |
 | *Paid version:* document preview | **v0.2**: a raster image is shown in the document's view; a PDF opens in the browser's own viewer | F10 |
 | *Paid version:* multi-file zip download | **v0.2** | F11 |
@@ -103,7 +104,7 @@ This is a well-served category. We do not try to match the leaders on selling, l
 | *Paid version:* document expiry | **v0.2** | F13 |
 | *Paid version:* custom fields | **v0.2**: up to 5 name and value pairs per document | F14 |
 | *Paid version:* CSV import, importing Media Library files | **v0.2**: from the command line (CSV) and on our screen (Media Library) | F15 |
-| *Paid version:* audio and video players | not in v0.2: needs a change to Must never 6; for Mike's decision | — |
+| *Paid version:* audio and video players | not doing: Must never 6 stands. Lead, 2026-12-26 (#197) | — |
 
 ## 5. Search keywords
 
@@ -149,7 +150,7 @@ The plugin does the whole job of publishing a library of documents for one site,
 - **Showing a PDF inside the page (a viewer).** This plugin links to the file. With "open in the browser" on, the visitor's browser shows a PDF with its own viewer. The `perfdocs_row_link` filter lets another plugin change what the link does.
 - **Files on Dropbox, Google Drive or another service:** files stay on the site (Must never 8).
 - **Old versions offered to visitors.** Visitors get the current version; earlier ones are for the owner. Offered to visitors later if support asks for it.
-- **Access by user or by password; a page per document; search inside files; handing files to the web server (`X-Sendfile`, `X-Accel-Redirect`):** each is a parity row marked later or a known limit; added from support requests. (Access by role, the grid and folder layouts, CSV and Media Library import, the zip, expiry dates and resumable downloads are in the v0.2 table below and ship in this release, so they are not listed here.)
+- **Access by user; a page per document; search inside files; handing files to the web server (`X-Sendfile`, `X-Accel-Redirect`):** each is a parity row marked later or a known limit; added from support requests. (Access by role, the grid and folder layouts, CSV and Media Library import, the zip, expiry dates and resumable downloads are in the v0.2 table below and ship in this release, so they are not listed here.)
 - **Selling files, licences, download limits per user:** a different product.
 
 **Scope in v0.2.** Everything in the v0.1 table stays. v0.2 adds, all free, each one marked **v0.2** (the planner files its issues once SPEC.md merges; they do not wait for the v0.1 release):
@@ -166,9 +167,9 @@ The plugin does the whole job of publishing a library of documents for one site,
 | Up to 5 extra name and value details per document | **v0.2**, F14 |
 | Import from a CSV file (command line) and from the Media Library (our screen) | **v0.2**, F15 |
 
-**Not in v0.2** (each stays on the "not doing" or "later" list above until Mike decides; the reason is in the pull request that added v0.2):
-- Access by user or by password (stores users or visitor state, Must never 3).
-- Audio and video players (would send audio and video for showing in the browser, which Must never 6 forbids today).
+**Not in v0.2** (each stays on the "not doing" or "later" list above; the reason is in the pull request that added v0.2):
+- Access by user: later, not yet (roles cover it, F9). Access by password: not doing in the free plugin (stores visitor state, Must never 3). Lead, 2026-12-26 (#196).
+- Audio and video players: not doing (would send audio and video for showing in the browser, which Must never 6 forbids). Lead, 2026-12-26 (#197).
 - Search inside files (needs a text-extraction library).
 - Handing files to the web server (`X-Sendfile`, `X-Accel-Redirect`): the file's path would travel in a response header (Must never 1).
 - Old versions offered to visitors: v0.1 says "if support asks for it"; no request has been recorded.
