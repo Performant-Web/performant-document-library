@@ -1,4 +1,5 @@
 === Performant Document Library ===
+Contributors: performantweb
 Tags: document library, downloads, file manager, document management, version control
 Requires at least: 6.8
 Tested up to: 7.2
