@@ -53,8 +53,11 @@ export function perfHarness( action: 'on' | 'off' ): void {
 	);
 }
 
+/** One sample of the perf mu-plugin; `slowest` is the three slowest queries of the request. */
+export type PerfSample = { queries: number; ours: number; query_ms: number; memory: number; total_ms: number; slowest?: { ms: number; sql: string; caller: string }[] };
+
 /** The harness's samples so far, keyed by request URI, then emptied. */
-export function perfSamples(): Record< string, { queries: number; ours: number; query_ms: number; memory: number; total_ms: number }[] > {
+export function perfSamples(): Record< string, PerfSample[] > {
 	const json = testsCli( 'cat wp-content/perfdocs-perf.json 2>/dev/null || true; rm -f wp-content/perfdocs-perf.json' );
 	return json.trim() ? JSON.parse( json ) : {};
 }

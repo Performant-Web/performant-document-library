@@ -7,7 +7,7 @@
  * the browser's other page loads and WP-CLI calls in between leave no trace.
  *
  * For each measured request it adds one sample to wp-content/perfdocs-perf.json, an object keyed by
- * the request URI: { "<uri>": [ { queries, ours, query_ms, memory, total_ms }, … ] }. The sample is taken
+ * the request URI: { "<uri>": [ { queries, ours, query_ms, memory, total_ms, slowest }, … ] }. The sample is taken
  * after every shutdown callback (the plugin's INSERT included), so the plugin's whole cost counts.
  *
  * @package Performant\DocumentLibrary
@@ -39,13 +39,21 @@ function perfdocs_perf_record(): void {
 	global $wpdb;
 	$query_seconds = 0.0;
 	$ours          = 0;
+	$slowest       = array();
 	foreach ( (array) $wpdb->queries as $query ) {
 		$query_seconds += (float) ( $query[1] ?? 0 );
+		$slowest[]      = array(
+			'ms'     => round( (float) ( $query[1] ?? 0 ) * 1000, 1 ),
+			'sql'    => substr( (string) ( $query[0] ?? '' ), 0, 160 ),
+			'caller' => substr( (string) ( $query[2] ?? '' ), -120 ),
+		);
 		// SPEC §10: queries of ours are those whose caller stack (index 2) names our namespace.
 		if ( str_contains( (string) ( $query[2] ?? '' ), 'Performant\\DocumentLibrary\\' ) ) {
 			++$ours;
 		}
 	}
+	// The three slowest queries, so a run that misses a time budget says which query was slow.
+	usort( $slowest, static fn( $a, $b ): int => $b['ms'] <=> $a['ms'] );
 	$start  = (float) ( $_SERVER['REQUEST_TIME_FLOAT'] ?? microtime( true ) );
 	$sample = array(
 		'queries'  => (int) $wpdb->num_queries,
@@ -53,6 +61,7 @@ function perfdocs_perf_record(): void {
 		'query_ms' => round( $query_seconds * 1000, 3 ),
 		'memory'   => memory_get_peak_usage(),
 		'total_ms' => round( ( microtime( true ) - $start ) * 1000, 3 ),
+		'slowest'  => array_slice( $slowest, 0, 3 ),
 	);
 	$uri    = isset( $_SERVER['REQUEST_URI'] ) ? (string) $_SERVER['REQUEST_URI'] : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
