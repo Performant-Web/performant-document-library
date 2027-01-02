@@ -28,6 +28,8 @@ class RestTest extends WP_UnitTestCase {
 		remove_filter( 'query', array( $this, '_drop_temporary_tables' ) );
 		$GLOBALS['wpdb']->query( 'DROP TABLE IF EXISTS ' . Versions::table() ); // phpcs:ignore WordPress.DB
 		Versions::create_table();
+		// DROP/CREATE TABLE commits the suite's transaction, so an earlier test's state can remain: start from none.
+		delete_option( Status::OPTION );
 		wp_set_current_user( 0 );
 	}
 
