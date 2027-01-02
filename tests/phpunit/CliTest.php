@@ -493,7 +493,10 @@ class CliTest extends WP_UnitTestCase {
 		$big   = "file\n" . str_repeat( "a.pdf\n", 500 );
 		$peaks = array();
 		foreach ( array( $small, $big ) as $body ) {
-			memory_reset_peak_usage();
+			// memory_reset_peak_usage() is PHP 8.2+; on 8.0 and 8.1 the peak only rises, so the second run's rise over the first is what is compared.
+			if ( function_exists( 'memory_reset_peak_usage' ) ) {
+				memory_reset_peak_usage();
+			}
 			$base = memory_get_peak_usage();
 			$this->cli->run_import( array( $this->csv( $body ) ), array( 'dry-run' => true ) );
 			$peaks[] = memory_get_peak_usage() - $base;
