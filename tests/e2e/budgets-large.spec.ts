@@ -1,6 +1,6 @@
 import { request as playwrightRequest, type APIRequestContext } from '@playwright/test';
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { perfHarness, perfSamples, testsCli } from './utils/debug-log';
+import { perfHarness, perfSamples, testsCli, type PerfSample } from './utils/debug-log';
 import { setPluginStatus } from './utils/main-flow';
 
 // SPEC §10 and §12 (Must never 7): the budgets at 2,000 documents with 3 versions each. Each request is
@@ -27,7 +27,8 @@ const V02_PAGES: Record< string, { block: Record< string, unknown >; query?: Rec
 const ATTACHMENTS_MAKE = `wp eval '$up = wp_upload_dir(); for ( $n = 1; $n <= 2000; $n++ ) { $file = $up["path"] . "/perfdocs-budget-" . $n . ".pdf"; file_put_contents( $file, "%PDF-1.4 " . $n ); $id = wp_insert_attachment( array( "post_title" => "Budget attachment " . $n, "post_mime_type" => "application/pdf", "post_status" => "inherit" ), $file ); update_post_meta( $id, "_perfdocs_budget_fixture", 1 ); }'`;
 const ATTACHMENTS_CLEAR = `wp eval 'foreach ( get_posts( array( "post_type" => "attachment", "post_status" => "any", "posts_per_page" => -1, "fields" => "ids", "meta_key" => "_perfdocs_budget_fixture" ) ) as $id ) { wp_delete_attachment( $id, true ); }'`;
 
-type Sample = { ours: number; total_ms: number };
+// `query_ms` and `slowest` are read from the sample with the median time, so a missed time budget names its slow query.
+type Sample = { ours: number; total_ms: number; query_ms?: number; slowest?: PerfSample[ 'slowest' ] };
 
 /** The median of three measured requests, each value sorted on its own. */
 async function measure( client: APIRequestContext, path: string ): Promise< Sample > {
@@ -40,7 +41,8 @@ async function measure( client: APIRequestContext, path: string ): Promise< Samp
 	const rows = Object.entries( perfSamples() ).filter( ( [ uri ] ) => uri === path ).flatMap( ( [ , list ] ) => list );
 	expect( rows.length, `samples for ${ path }` ).toBe( 3 );
 	const middle = ( values: number[] ) => [ ...values ].sort( ( a, b ) => a - b )[ 1 ];
-	return { ours: middle( rows.map( ( r ) => r.ours ) ), total_ms: middle( rows.map( ( r ) => r.total_ms ) ) };
+	const byTime = [ ...rows ].sort( ( a, b ) => a.total_ms - b.total_ms )[ 1 ];
+	return { ours: middle( rows.map( ( r ) => r.ours ) ), total_ms: middle( rows.map( ( r ) => r.total_ms ) ), query_ms: byTime.query_ms, slowest: byTime.slowest };
 }
 
 test.describe( 'Budgets at 2,000 documents', () => {
