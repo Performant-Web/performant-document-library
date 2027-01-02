@@ -35,6 +35,8 @@ class StatusTest extends WP_UnitTestCase {
 
 	public function tear_down() {
 		remove_all_filters( 'query' );
+		// The DROP below commits the suite's transaction: clear the state first, or a table_error set here outlives the test.
+		delete_option( Status::OPTION );
 		$GLOBALS['wpdb']->query( 'DROP TABLE IF EXISTS ' . Versions::table() ); // phpcs:ignore WordPress.DB
 		parent::tear_down();
 	}
